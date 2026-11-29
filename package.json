@@ -48,6 +48,6 @@
     "@playwright/cli": "^0.1.25",
     "@playwright/test": "^1.65.1",
     "prettier": "^3.10.1",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
