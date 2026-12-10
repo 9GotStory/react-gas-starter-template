@@ -2,10 +2,10 @@
 
 GitHub Base Template Repository แบบ Monorepo สำหรับสร้างเว็บแอปด้วย **React (Vite + TypeScript + Tailwind CSS + TanStack Query)** คู่กับ **Google Apps Script (GAS) Web App + Google Sheets** ที่เขียนด้วย TypeScript, bundle ด้วย **esbuild** และ deploy ผ่าน **`@google/clasp` v3** พร้อมวางระบบเอกสารและสกิลสำหรับ AI-Assisted Development ครบชุด
 
-> **หมายเหตุ (Base Template Offline vs. Downstream Connected Project):** Repository นี้เป็น **Base Template ที่ยังไม่ได้เชื่อมต่อ Google Apps Script หรือ Google Sheets จริง** และมี **zero Optional libraries pre-installed**
+> **หมายเหตุ (Base Template Offline vs. Connected Project):** Repository นี้เป็น **Base Template ที่ยังไม่ได้เชื่อมต่อ Google Apps Script หรือ Google Sheets จริง** และมี **zero Optional libraries pre-installed**
 >
 > - **ใน Base Template (Offline Verification เท่านั้น):** ตรวจสอบด้วย `npm ci` และ `npm run verify` (`check` → `build` → `verify:gas-bundle` → Playwright E2E) พร้อม dev-only Mock API (`npm run dev`) — AI Agent ต้องไม่สร้าง GAS Project, ผูก Google Sheets, รัน `clasp push`/`deploy` หรือร้องขอ Credentials เพื่อทดสอบตัว Template นี้
-> - **ใน Downstream Project (Connected):** เมื่อกด **Use this template** สร้างโปรเจกต์จริงแล้ว จึงผูก `clasp -P` แยก Staging/Production, ตั้งค่า `SPREADSHEET_ID` ใน Script Properties, ผ่าน Security Review ก่อนเปิด `ANYONE_ANONYMOUS` และทดสอบ Live GAS CORS/redirect ในเบราว์เซอร์จริงตาม `docs/runbooks/deployment-and-operations.md`
+> - **ใน Connected Project:** เมื่อกด **Use this template** สร้างโปรเจกต์จริงแล้ว จึงผูก `clasp -P` แยก Staging/Production, ตั้งค่า `SPREADSHEET_ID` ใน Script Properties, ผ่าน Security Review ก่อนเปิด `ANYONE_ANONYMOUS` และทดสอบ Live GAS CORS/redirect ในเบราว์เซอร์จริงตาม `docs/runbooks/deployment-and-operations.md`
 
 ---
 
@@ -30,25 +30,24 @@ GitHub Base Template Repository แบบ Monorepo สำหรับสร้�
 - **Quality & Verification:**
   - **Vitest** (ครอบคลุม `frontend/` แบบ `jsdom` + Testing Library, `backend/` แบบ `node` offline และ Cross-Workspace API Contract Tests ใน `tests/contract/api.contract.test.ts` ที่เชื่อม `gasClient` เข้ากับ `doGet`/`doPost` โดยตรงในหน่วยความจำตาม ADR-0001) + **ESLint** + **Prettier** + **TypeScript (`tsc --noEmit`)** + **Vite build + esbuild GAS bundle**
   - **Automated Playwright E2E & Accessibility (`npm run test:e2e`, Core — ADR-0004):** รัน `@playwright/test` + `@axe-core/playwright` แบบ offline กับ production bundle จริง (`frontend/dist/`) ผ่าน `vite preview` โดย intercept เฉพาะ HTTP boundary (`page.route()`) ด้วย shared plain `Item` fixtures (`tests/fixtures/items.ts`) เพื่อทดสอบ list/create, การคงเลขศูนย์นำหน้า (`00123`), client/server validation, HTTP 200 HTML (`NON_JSON_RESPONSE`), responsive desktop/mobile, การไม่หลุดของ dev mock middleware ใน production bundle และการสแกน WCAG 2.2 AA ด้วย Axe (รองรับ `PLAYWRIGHT_SKIP_BUILD=1` สำหรับรันกับ artifact `frontend/dist/` ที่ build มาแล้วใน CI) _(หมายเหตุ: ผลผ่านจาก Axe เป็น minimum automated gate เท่านั้น ไม่เท่ากับการผ่าน WCAG 2.2 AA ครบถ้วน ยังต้องตรวจ keyboard/focus/semantic ด้วยมือเพิ่มเติม)_
-  - **GitHub Actions Offline CI & Dependabot (ADR-0005, ADR-0006):** `.github/workflows/ci.yml` รันอัตโนมัติบน `push` เข้า `main` และทุก `pull_request` ด้วยสิทธิ์ขั้นต่ำ `contents: read`, ยกเลิกรันค้างของ PR เดิมอัตโนมัติ (`concurrency`), ตรึง Node.js 26 Active LTS / npm 11 จาก `.nvmrc` และบังคับ 2 merge-gate jobs แบบ offline 100% (ไม่ใช้ GAS secrets หรือ live network calls): `quality` (`npm ci`, `npm run check` รวม `agents:check`, production builds, `verify:gas-bundle` และ upload `frontend-dist`) ส่งต่อให้ `e2e` (download `frontend-dist`, cache Chromium และรัน Playwright E2E + responsive + WCAG 2.2 AA Axe) พร้อม `.github/dependabot.yml` แยกกลุ่มอัปเดตรายสัปดาห์และ PR/Issue templates ที่สอดคล้องกับ GitHub Flow และ GitHub Issues
-  - **Interactive Browser QA ด้วย Playwright CLI / MCP (แยกจาก Automated E2E):** ใช้ `npx playwright-cli` (ประหยัด token) หรือ **Playwright MCP** ใน `.mcp.json` เลือกใช้อย่างใดอย่างหนึ่งต่อ session (ไม่ใช้พร้อมกัน)
+  - **GitHub Actions Offline CI & Dependabot (ADR-0005, ADR-0006):** `.github/workflows/ci.yml` รันอัตโนมัติบน `push` เข้า `main` และทุก `pull_request` ด้วยสิทธิ์ขั้นต่ำ `contents: read`, ยกเลิกรันค้างของ PR เดิมอัตโนมัติ (`concurrency`), ตรึง Node.js 26 Active LTS / npm 11 จาก `.nvmrc` และบังคับ 2 merge-gate jobs แบบ offline 100% (ไม่ใช้ GAS secrets หรือ live network calls): `quality` (`npm ci`, `npm run check`, production builds, `verify:gas-bundle` และ upload `frontend-dist`) ส่งต่อให้ `e2e` (download `frontend-dist`, cache Chromium และรัน Playwright E2E + responsive + WCAG 2.2 AA Axe) พร้อม `.github/dependabot.yml` แยกกลุ่มอัปเดตรายสัปดาห์และ PR/Issue templates ที่สอดคล้องกับ GitHub Flow และ GitHub Issues
+  - **Interactive Browser QA ด้วย Host-Level `playwright-cli` (แยกจาก Automated E2E):** ใช้ `playwright-cli` ระดับเครื่องสำหรับตรวจ UI/DOM เชิงโต้ตอบ โดยไม่ติดตั้ง CLI ซ้ำเป็น local devDependency ในโปรเจกต์
     - **ใน Base Template (Offline):** ใช้ Dev-Only Mock API (`npm run dev`) ทดสอบ UI, Responsive และ manual WCAG 2.2 AA keyboard/focus interactions โดยไม่ต้องเชื่อมต่อ GAS จริง
-    - **ในโปรเจกต์ที่เชื่อมต่อ GAS จริงแล้วเท่านั้น:** ทดสอบ CORS, HTTP `302` redirect ไป `script.googleusercontent.com` และการอ่าน JSON Response ผ่าน Browser จริงก่อนสรุปว่าใช้งานได้
+    - **ใน `Connected Project` ที่เชื่อมต่อ GAS จริงแล้วเท่านั้น:** ทดสอบ CORS, HTTP `302` redirect ไป `script.googleusercontent.com` และการอ่าน JSON Response ผ่าน Browser จริงก่อนสรุปว่าใช้งานได้
   - การันตีพฤติกรรม GAS runtime ตามเอกสารทางการ: บังคับอ่าน `SPREADSHEET_ID` จาก Script Properties โดยไม่ fallback ไป `getActiveSpreadsheet()` (`CONFIG_MISSING`, ADR-0002), `doGet` เป็น read-only ล้วน (คืน `[]` เมื่อยังไม่มีชีต/ข้อมูล และคืน `SCHEMA_ERROR` เมื่อ header ผิด), ใช้ Batch Read/Write และล็อกการสร้างชีต/เขียนพร้อมกันใน `doPost` ด้วย `LockService.getScriptLock().tryLock()` + `SpreadsheetApp.flush()` + ปลดล็อกใน `finally` เสมอ, คงทุกคอลัมน์ข้อความของ `Item` (`id`, `code`, `name`, `createdAt`) ด้วย `.setNumberFormat("@")` ก่อน `.setValues()` พร้อมกรองแถวว่างและแปลง `Date` เป็น ISO-8601 ตอนอ่าน, ตรวจชนิด string/ความยาว/ขนาด payload และกัน Formula Injection (`=`, `+`, `-`, `@`, `\t`, `\r`), บันทึก log แบบ Structured JSON ผ่าน `console` โดยไม่หลุด secrets/PII/Spreadsheet ID และคืน canonical error envelope (`CONFIG_MISSING`, `SCHEMA_ERROR`, `INVALID_JSON`, `INVALID_ACTION`, `VALIDATION_ERROR`, `LOCK_TIMEOUT`, `INTERNAL_ERROR` แบบ generic message) เพราะ `ContentService` ตั้ง HTTP status code หรือ custom response headers เองไม่ได้ และคำนึงถึง [GAS Quotas](https://developers.google.com/apps-script/guides/services/quotas) (6 นาที/execution, 30 concurrent/user, 1,000/script) โดยไม่สร้างระบบจัดการโควตาซับซ้อนล่วงหน้า
-- **AI Tooling & Docs (Multi-Agent SSOT — Antigravity, Claude Code, Codex CLI, ADR-0007):**
-  - `AGENTS.md` เป็น Single Source of Truth สำหรับคำสั่งโครงการแบบ Read on Demand, `CLAUDE.md` เป็นไฟล์ข้อความธรรมดาที่มีเฉพาะ `@AGENTS.md` (ไม่ใช้ POSIX symlink เพื่อให้ใช้งานเหมือนกันทั้ง Windows, Linux และ macOS), `CODING_STANDARDS.md` (แบ่ง Capabilities เป็น Core / Optional / Project-Specific), `GLOSSARY.md`, `docs/adr/`
-  - `.mcp.json` (Claude Code) และ `.codex/config.toml` (OpenAI Codex CLI) กำหนด **Context7 MCP** (`@upstash/context7-mcp`) และ **Playwright MCP** (`@playwright/mcp@latest`) ตรงกันทุกตัวแบบ **zero secrets** ส่วน **Antigravity** (`~/.gemini/config/mcp_config.json`) มีคู่มือและ snippet ให้ตั้งค่าด้วยตนเองโดยไม่แก้ไฟล์ใน home directory อัตโนมัติ
-  - `.agents/skills/` เป็นโฟลเดอร์สกิลกลางเพียงจุดเดียวที่ commit ใน Git ติดตั้งเฉพาะชุด **Canonical Shared Skills 15 ตัว** ที่ตรึงเวอร์ชัน/commit hash ชัดเจนใน `skills-lock.json` (ไม่ auto-upgrade เป็น `latest` และไม่ผูกกับเอเจนต์ใดเอเจนต์หนึ่ง): **Matt Pocock Workflow 12 ตัว**, **UI/UX Pro Max** (ออกแบบ Design System — `python3` จำเป็น**เฉพาะ**สำหรับสคริปต์ `search.py` ของสกิลนี้เท่านั้น ไม่จำเป็นสำหรับ Application Runtime, Build หรือ CI), **Vercel `web-design-guidelines`** (ตรวจสอบคุณภาพ UI และ Accessibility แบบ offline จาก ruleset ที่แนบมา) และ **Playwright CLI Skill** (`.agents/skills/playwright-cli/` สำหรับ Interactive Browser QA) ส่วน **Anthropic `frontend-design`** และ **Impeccable** ถูกจัดอยู่ในระดับ **Optional** (ไม่ได้ติดตั้งล่วงหน้าใน Base Template) เพื่อไม่ให้บทบาทซ้ำซ้อนกัน
-  - `.claude/skills` ถูก gitignore ไว้และสร้างเฉพาะเครื่องเมื่อผู้ใช้ opt-in ผ่าน `npm run agents:setup -- --agent claude` (offline, idempotent, non-destructive ไม่ทับโฟลเดอร์/คอนฟิกเดิมของผู้ใช้) และตรวจ drift แบบ offline ใน `npm run check` ด้วย `npm run agents:check` โดยไม่ต้องติดตั้ง binary ของ AI agent, credentials หรืออินเทอร์เน็ต
+- **AI Tooling & Docs (Global-First Multi-Agent SSOT — Antigravity, Claude Code, Codex CLI, ADR-0008):**
+  - `AGENTS.md` เป็น Single Source of Truth แบบกระชับสำหรับ Project Rules, `CLAUDE.md` เป็นไฟล์ข้อความธรรมดาที่มีเฉพาะ `@AGENTS.md` (ไม่ใช้ POSIX symlink และห้ามถูกแก้โดย `setup-matt-pocock-skills`), `docs/agent-workflow.md` เป็นคู่มือ Read-on-Demand สำหรับ Proportional Workflow 6 ประเภทงาน + Impact-Driven 3-Tier Frontend Design Overlay (`impeccable`, `frontend-design`, `web-design-guidelines`, `playwright-cli`) + Mandatory PO Design Approval Gate + Graceful Degradation + คู่มือ opt-in ติดตั้ง Global Skills ด้วยตนเอง
+  - `docs/agents/` เก็บคอนฟิก Matt Pocock ระดับ Repo (`issue-tracker.md` พร้อม Target Repository verification, `--repo`, และ `.scratch/` Local Markdown offline fallback; `triage-labels.md` พร้อม Bootstrap & Remote Label Safety; `domain.md` แบบ Single-context และแนวทางขยาย Multi-context)
+  - ไม่ bundle สกิลลงใน Repository, ไม่มี project hooks และไม่มีไฟล์ placeholder `PRODUCT.md`/`DESIGN.md` ใน `Base Template`; เมื่อพัฒนา `Connected Project` ที่มีการออกแบบ UI จริงจึงสร้างและ commit `DESIGN.md` (Open `DESIGN.md` Spec) และคง `.impeccable/` ไว้ใน ignore rules ของ Git, Prettier และ ESLint
 
 ### Capability Tiers & Manual Release Gates (`CODING_STANDARDS.md`)
 
 Base Template ตั้งใจคงเฉพาะ **Core** เท่านั้นและ **ไม่ติดตั้งไลบรารีระดับ Optional ล่วงหน้า** เพื่อให้ GAS bundle เล็กและ cold-start เร็ว (ดูตารางเกณฑ์การเลือกใช้ฉบับเต็มใน [`CODING_STANDARDS.md`](CODING_STANDARDS.md)):
 
-- **Core (ติดตั้งพร้อมใช้):** Stack หลัก (`React 19`, `Vite 8`, `Tailwind v4`, `TanStack Query v5`, `TypeScript + esbuild + @google/clasp v3`), Runtime Pinning (`Node.js 26 Active LTS + npm 11`), Engineering Quality Baseline, Security & Data Integrity Baseline และ Core AI Tooling (15 pinned skills + Context7/Playwright MCP)
-- **Optional (ไม่ได้ติดตั้งล่วงหน้าใน Base Template — เพิ่มเฉพาะเมื่อ Spec ต้องการ):** Zod v4 (`zod/mini` + `config({ jitless: true })` สำหรับ GAS V8), React Router, shadcn/ui, Lucide React, React Hook Form, TanStack Table, Recharts (ค่าเริ่มต้นสำหรับงานกราฟทั่วไป) / Apache ECharts (ชุดข้อมูลขนาดใหญ่), **Server-Side Idempotency** _(Optional ใน Base Template แต่ **บังคับใช้** ในโปรเจกต์ปลายทางที่มี transactional/non-duplicable writes ด้วย `requestId` ภายใน `LockService` และเก็บ durable key ใน Google Sheet โดยไม่พึ่ง `CacheService` อย่างเดียว)_, Pagination / Batch Chunking และ Optional UI/UX Skills (Anthropic `frontend-design`, `Impeccable`)
+- **Core (ติดตั้งพร้อมใช้):** Stack หลัก (`React 19`, `Vite 8`, `Tailwind v4`, `TanStack Query v5`, `TypeScript + esbuild + @google/clasp v3`), Runtime Pinning (`Node.js 26 Active LTS + npm 11`), Engineering Quality Baseline, Security & Data Integrity Baseline และ Global-First Multi-Agent Governance (`AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow.md`, `docs/agents/`, `ADR-0008`)
+- **Optional (ไม่ได้ติดตั้งล่วงหน้าใน Base Template — เพิ่มเฉพาะเมื่อ Spec ต้องการ):** Zod v4 (`zod/mini` + `config({ jitless: true })` สำหรับ GAS V8), React Router, shadcn/ui, Lucide React, React Hook Form, TanStack Table, Recharts (ค่าเริ่มต้นสำหรับงานกราฟทั่วไป) / Apache ECharts (ชุดข้อมูลขนาดใหญ่), **Server-Side Idempotency** _(Optional ใน Base Template แต่ **บังคับใช้** ใน `Connected Project` ที่มี transactional/non-duplicable writes ด้วย `requestId` ภายใน `LockService` และเก็บ durable key ใน Google Sheet โดยไม่พึ่ง `CacheService` อย่างเดียว)_ และ Pagination / Batch Chunking
 - **Project-Specific:** Authentication / Authorization (ไม่มี placeholder auth ใน Base Template; ADR-0003) และ domain/external integrations ตามความต้องการธุรกิจ
-- **Manual Release Acceptance Gates (นอกเหนือจาก automated gate):** ผลผ่านของ `@axe-core/playwright` และ `npm run agents:check` เป็นเพียง minimum automated gates — ก่อนปล่อย release จริงต้องตรวจ keyboard/focus/semantic accessibility ด้วยมือตาม WCAG 2.2 AA และยืนยัน Skills Discovery, Instructions loading และ Context Continuity จริงใน **Antigravity**, **Claude Code** และ **OpenAI Codex CLI**
+- **Manual Release Acceptance Gates (นอกเหนือจาก automated gate):** ผลผ่านของ `@axe-core/playwright` เป็นเพียง minimum automated gate — ก่อนปล่อย release จริงต้องตรวจ keyboard/focus/semantic accessibility ด้วยมือตาม WCAG 2.2 AA และยืนยัน Live Instruction Discovery จริงใน **Antigravity**, **Claude Code** และ **OpenAI Codex CLI**
 
 ---
 
@@ -60,33 +59,23 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 ├── CHANGELOG.md                     # ประวัติการเปลี่ยนแปลงตามมาตรฐาน Keep a Changelog
 ├── CLAUDE.md                        # ไฟล์ข้อความธรรมดา (@AGENTS.md) รองรับ Windows/Linux/macOS ไม่ใช้ POSIX symlink
 ├── CODING_STANDARDS.md              # กฎสถาปัตยกรรม FE/GAS, Capability Tiers, ความปลอดภัย, การเทส และข้อยกเว้น
-├── GLOSSARY.md                      # คำศัพท์โดเมนตัวอย่างเริ่มต้น (Item / Items) — แทนที่ด้วยโดเมนจริงในโปรเจกต์ปลายทาง
-├── .mcp.json                        # การตั้งค่า Context7 MCP + Playwright MCP สำหรับ Claude Code (zero secrets)
-├── .codex/
-│   └── config.toml                  # การตั้งค่า Context7 MCP + Playwright MCP สำหรับ Codex CLI (parity กับ .mcp.json)
+├── GLOSSARY.md                      # คำศัพท์ lifecycle (Base Template / Connected Project / Verification Gate) และตัวอย่าง Item
 ├── .github/
 │   ├── dependabot.yml               # อัปเดตรายสัปดาห์แบบจัดกลุ่มสำหรับ npm (prod/dev minor/patch) และ GitHub Actions
-│   ├── pull_request_template.md     # เทมเพลต PR แบบกระชับ (GitHub Flow, Verification, Security & Schema checklist)
+│   ├── pull_request_template.md     # เทมเพลต PR แบบกระชับ (GitHub Flow, Verification, Security/Schema & UI checklist)
 │   ├── ISSUE_TEMPLATE/
 │   │   ├── config.yml               # เปิด blank_issues_enabled: true เพื่อให้ /to-spec และ /to-tickets ใช้งานได้ลื่นไหล
 │   │   ├── bug_report.md            # เทมเพลตแจ้งบั๊ก (ติดป้าย needs-triage อัตโนมัติ)
 │   │   └── feature_request.md       # เทมเพลตเสนอฟีเจอร์ (เสริมไม่ซ้ำกับ /to-spec และ /to-tickets)
 │   └── workflows/
 │       └── ci.yml                   # Offline CI merge gates: quality -> e2e (Node 26 LTS / npm 11, artifact handoff)
-├── .gitignore                       # ดัก .env*, .clasp*.json (คง .clasp.json.example), .clasprc.json, .scratch/, .claude/skills, .playwright-cli/, dist/
+├── .gitignore                       # ดัก .env*, .clasp*.json (คง .clasp.json.example), .clasprc.json, .scratch/, .impeccable/, .playwright-cli/, dist/
 ├── .nvmrc                           # ตรึง Node.js 26 Active LTS
 ├── package.json                     # Root workspaces, engines/packageManager (Node 26 / npm 11) & scripts
-├── skills-lock.json                 # Unified skills manifest/lockfile ตรึง commit/version และ hash ครบทั้ง 15 สกิล
 ├── playwright.config.ts             # Playwright E2E config รันกับ production bundle (vite preview)
 ├── vitest.config.ts                 # Root Vitest projects config (frontend + backend + contract + tooling)
 ├── scripts/
 │   ├── eslint.config.mjs            # ESLint config สำหรับ Node.js tooling scripts
-│   ├── skills-sync.mjs              # สคริปต์ซิงก์และตรวจสกิลแบบ agent-neutral ตาม pin ใน skills-lock.json
-│   ├── skills-sync.test.mjs         # Offline tests ตรวจ pin, frontmatter, hash และ dry-run/sync ของ skills-sync
-│   ├── agents-setup.mjs             # สคริปต์ตั้งค่า local adapter แบบ offline, opt-in และ non-destructive (Claude/Codex/Antigravity)
-│   ├── agents-setup.test.mjs        # Offline tests ยืนยัน idempotency และไม่ทับโฟลเดอร์/คอนฟิกเดิมของผู้ใช้
-│   ├── agents-check.mjs             # สคริปต์ตรวจ multi-agent drift แบบ offline ใน npm run check (ไม่ใช้ binary/network/credentials)
-│   ├── agents-check.test.mjs        # Offline tests ตรวจ instruction drift, skills pin/frontmatter, MCP parity และ secret leakage
 │   ├── gas-deploy.mjs               # Deployment safety guard สำหรับ clasp -P Staging/Production (build/bundle, ID isolation, clean Git, Prod confirm)
 │   └── gas-deploy.test.mjs          # Offline tests ของ deployment safety guard และกฎ .gitignore ด้วย temp fixtures
 ├── tests/
@@ -101,17 +90,16 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 │       ├── eslint.config.mjs        # ESLint config สำหรับชุด contract tests
 │       └── tsconfig.json            # TypeScript strict config สำหรับชุด contract tests
 ├── docs/
+│   ├── agent-workflow.md            # คู่มือ Read-on-Demand: Proportional Workflow, 3-Tier UI Overlay, GAS Browser QA & Global Skills Bootstrap
 │   ├── adr/
 │   │   ├── 0000-template.md         # เทมเพลต ADR (บันทึกเฉพาะเมื่อครบทั้ง 3 เกณฑ์)
-│   │   └── 0001..0007-*.md          # บันทึกการตัดสินใจสถาปัตยกรรมหลักของ Template (ADR-0001 ถึง ADR-0007)
+│   │   └── 0001..0008-*.md          # บันทึกการตัดสินใจสถาปัตยกรรมหลักของ Template (ADR-0001 ถึง ADR-0008)
 │   ├── agents/
-│   │   ├── domain.md                # การอ้างอิง GLOSSARY.md และ docs/adr/ (Single-context)
-│   │   ├── issue-tracker.md         # ข้อกำหนดการใช้ GitHub Issues ผ่าน gh CLI สำหรับ Spec และ Tickets
-│   │   └── triage-labels.md         # ตารางป้ายกำกับ 5 บทบาทมาตรฐาน (needs-triage .. wontfix)
+│   │   ├── domain.md                # การอ้างอิง GLOSSARY.md และ docs/adr/ (Single-context + แนวทาง Multi-context)
+│   │   ├── issue-tracker.md         # ข้อกำหนดการใช้ GitHub Issues ผ่าน gh CLI (--repo + Target Repo check) และ .scratch/ offline fallback
+│   │   └── triage-labels.md         # ตารางป้ายกำกับ 5 บทบาทมาตรฐาน + Bootstrap & Remote Label Safety
 │   └── runbooks/
 │       └── deployment-and-operations.md # คู่มือปฏิบัติการ Staging/Production, Security Review, Release/Hotfix, Rollback, Migration & Cloud Logging
-├── .agents/
-│   └── skills/                      # Canonical skills 15 ตัว: Matt Pocock 12 ตัว + UI/UX Pro Max + Vercel web-design-guidelines + Playwright CLI
 ├── frontend/
 │   ├── .env.example                 # ตัวอย่าง VITE_GAS_API_URL (ไม่ตั้งค่าตอน dev จะใช้ offline mock API)
 │   ├── dev/
@@ -174,27 +162,11 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
    ```bash
    npx playwright install chromium
    ```
-5. _(ทางเลือก)_ ซิงก์สกิลใน `.agents/skills/` ให้ตรงกับ commit hash / version ที่ตรึงไว้ใน `skills-lock.json` (ไม่ auto-upgrade เป็น `latest` โดยอัตโนมัติ) หรือตรวจสอบความถูกต้องแบบ offline ด้วย `npm run skills:sync -- --verify`:
-   ```bash
-   npm run skills:sync
-   ```
-6. _(ทางเลือก — Multi-Agent Local Setup)_ เลือกตั้งค่าเฉพาะ AI Agent ที่คุณใช้งานจริงแบบ opt-in, offline และ non-destructive (ไม่ทับโฟลเดอร์สกิลเดิมและไม่แก้ไฟล์ใน home directory อัตโนมัติ; เพิ่ม `-- --dry-run` เพื่อดูแผนก่อนได้):
-   ```bash
-   # สำหรับ Claude Code: สร้าง gitignored adapter .claude/skills -> ../.agents/skills (Windows junction / POSIX symlink)
-   npm run agents:setup -- --agent claude
-
-   # สำหรับ OpenAI Codex CLI: ยืนยัน AGENTS.md, .agents/skills/ และ .codex/config.toml โดยไม่ทับไฟล์เดิม
-   npm run agents:setup -- --agent codex
-
-   # สำหรับ Antigravity: พิมพ์ JSON snippet สำหรับนำไปเพิ่มเองใน ~/.gemini/config/mcp_config.json (ไม่แก้ไฟล์ home อัตโนมัติ)
-   npm run agents:setup -- --agent antigravity
-   ```
-   > **Antigravity Global MCP Setup (Manual):** คัดลอก `mcpServers` (`context7` และ `playwright`, zero secrets) ที่ได้จากคำสั่งด้านบนหรือจาก `.mcp.json` ไปรวมไว้ใน `~/.gemini/config/mcp_config.json` ด้วยตนเอง เพื่อไม่ให้สคริปต์แตะคอนฟิกส่วนตัวของคุณโดยพลการ
-7. ตรวจสอบทุกอย่างครบจบในคำสั่งเดียวแบบ Offline (`check` ซึ่งรวม `agents:check` + `build` + `verify:gas-bundle` + Playwright E2E & Axe):
+5. ตรวจสอบทุกอย่างครบจบในคำสั่งเดียวแบบ Offline (`check` + `build` + `verify:gas-bundle` + Playwright E2E & Axe — ไม่ต้องติดตั้ง AI agent หรือ Global Skills):
    ```bash
    npm run verify
    ```
-   > **หมายเหตุ (`agents:check`):** `npm run agents:check` รันแบบ offline เต็มรูปแบบ (ไม่ต้องติดตั้ง binary ของ AI agent, credentials หรืออินเทอร์เน็ต) เพื่อตรวจ drift ของคำสั่ง (`AGENTS.md`/`CLAUDE.md`), สกิลที่ตรึงไว้, MCP parity และ secret leakage โดยทำหน้าที่เป็น automated drift gate เท่านั้น และไม่แทนที่การทดสอบใช้งานจริงใน Antigravity, Claude Code และ Codex CLI
+6. _(ทางเลือก — Host-Level Global Skills)_ หากต้องการใช้ชุด Global Skills บนเครื่องพัฒนา สามารถทำตามคู่มือ opt-in แบบ manual ใน [`docs/agent-workflow.md`](docs/agent-workflow.md) (ไม่มีการดาวน์โหลดหรือติดตั้งอัตโนมัติระหว่าง bootstrap)
 
 ### ขั้นที่ 2: ผูก Google Apps Script ด้วย `@google/clasp` v3 _(เฉพาะโปรเจกต์จริงที่สร้างจาก Template แล้วเท่านั้น)_
 
@@ -245,7 +217,7 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
    ```bash
    npm run gas:open
    ```
-   > **นโยบายความปลอดภัยเริ่มต้นของ Web App Manifest และ CORS (`backend/appsscript.json`, ADR-0003):** ค่าเริ่มต้นของ Template ตั้งเป็น **fail-closed** (`executeAs: "USER_DEPLOYING"`, `access: "MYSELF"`) พร้อมระบุ OAuth scope แบบ least-privilege (`oauthScopes: ["https://www.googleapis.com/auth/spreadsheets"]`) เพื่อป้องกันการเปิดเผย Google Sheet สู่สาธารณะโดยไม่ตั้งใจ หากโปรเจกต์ปลายทางจำเป็นต้องเปลี่ยนเป็น `access: "ANYONE_ANONYMOUS"` เพื่อให้ Cross-Origin React SPA เรียกได้โดยไม่ติดหน้า Google Sign-In HTML **ต้องผ่าน Security Review ก่อน deploy และต้องตรวจสอบ Token ฝั่ง Backend จริง (signature, `iss`, `aud`, `exp`) พร้อมเช็กสิทธิ์ก่อนอ่าน/เขียน Sheet** โดยส่ง Token ใน `POST` body เท่านั้น (ห้ามส่งใน URL query parameters หรือฝัง secret ใน `VITE_*`) และยังคงต้องทดสอบยืนยัน CORS, HTTP `302` redirect ไป `script.googleusercontent.com` และการอ่าน JSON Response จาก Deployment จริงใน Browser ด้วย Playwright CLI/MCP ก่อนสรุปว่าใช้งานได้ ทุกครั้งที่แก้โค้ดหรือแก้ OAuth scopes ต้องอัปเดต Deployment จึงจะมีผลกับ `/exec` URL ([Google Web Apps Docs](https://developers.google.com/apps-script/guides/web) · [ContentService Docs](https://developers.google.com/apps-script/guides/content))
+   > **นโยบายความปลอดภัยเริ่มต้นของ Web App Manifest และ CORS (`backend/appsscript.json`, ADR-0003):** ค่าเริ่มต้นของ Template ตั้งเป็น **fail-closed** (`executeAs: "USER_DEPLOYING"`, `access: "MYSELF"`) พร้อมระบุ OAuth scope แบบ least-privilege (`oauthScopes: ["https://www.googleapis.com/auth/spreadsheets"]`) เพื่อป้องกันการเปิดเผย Google Sheet สู่สาธารณะโดยไม่ตั้งใจ หาก `Connected Project` จำเป็นต้องเปลี่ยนเป็น `access: "ANYONE_ANONYMOUS"` เพื่อให้ Cross-Origin React SPA เรียกได้โดยไม่ติดหน้า Google Sign-In HTML **ต้องผ่าน Security Review ก่อน deploy และต้องตรวจสอบ Token ฝั่ง Backend จริง (signature, `iss`, `aud`, `exp`) พร้อมเช็กสิทธิ์ก่อนอ่าน/เขียน Sheet** โดยส่ง Token ใน `POST` body เท่านั้น (ห้ามส่งใน URL query parameters หรือฝัง secret ใน `VITE_*`) และยังคงต้องทดสอบยืนยัน CORS, HTTP `302` redirect ไป `script.googleusercontent.com` และการอ่าน JSON Response จาก Deployment จริงใน Browser ด้วย `playwright-cli` ก่อนสรุปว่าใช้งานได้ ทุกครั้งที่แก้โค้ดหรือแก้ OAuth scopes ต้องอัปเดต Deployment จึงจะมีผลกับ `/exec` URL ([Google Web Apps Docs](https://developers.google.com/apps-script/guides/web) · [ContentService Docs](https://developers.google.com/apps-script/guides/content))
 7. รันหน้าเว็บทดสอบในเครื่อง:
    ```bash
    npm run dev
@@ -253,7 +225,7 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 
 ### ขั้นที่ 3: ตรวจสอบหรือปรับแต่งการตั้งค่าสกิลสำหรับ AI Agent (ทำเฉพาะเมื่อเปลี่ยน Issue Tracker / Layout — Antigravity / Claude Code / Codex CLI)
 
-Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว้พร้อมใช้งานแล้วสำหรับ **GitHub Issues (`gh` CLI)**, ป้ายกำกับ 5 บทบาทมาตรฐาน และ Single-context domain docs ใน `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`) — ในโปรเจกต์ปลายทางสามารถใช้งาน `/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement` → `/code-review` ได้ทันที หรือรันคำสั่งด้านล่างใน **แชทใหม่** เฉพาะเมื่อต้องการเปลี่ยนระบบ Issue Tracker หรือโครงสร้างโดเมน:
+Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว้พร้อมใช้งานแล้วสำหรับ **GitHub Issues (`gh` CLI)** (พร้อม Target Repository verification, `--repo`, และ `.scratch/` Local Markdown offline fallback), ป้ายกำกับ 5 บทบาทมาตรฐาน และ Single-context domain docs ใน `docs/agents/` (`issue-tracker.md`, `triage-labels.md`, `domain.md`) — ใน `Connected Project` สามารถใช้งาน `/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement` → `/code-review` ได้ทันที หรือรันคำสั่งด้านล่างใน **แชทใหม่** เฉพาะเมื่อต้องการเปลี่ยนระบบ Issue Tracker หรือโครงสร้างโดเมน (และต้องแก้ไขเฉพาะ `AGENTS.md` ห้ามแก้ `CLAUDE.md`):
 
 ```text
 /setup-matt-pocock-skills
@@ -261,19 +233,21 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 
 ---
 
-## เวิร์กโฟลว์ตั้งแต่เปิดโปรเจกต์จนจบฟีเจอร์ (7 ขั้นตอน)
+## เวิร์กโฟลว์ตั้งแต่เปิดโปรเจกต์จนจบฟีเจอร์ (Proportional Workflow)
 
-### ภาพรวม 7 ขั้นตอนและการจัดการแชท/Context
+ดูตาราง Proportional Workflow 6 ประเภทงาน และ Impact-Driven 3-Tier Frontend Design Overlay (`None` / `Tier 1`–`Tier 3`) ฉบับเต็มได้ที่ [`docs/agent-workflow.md`](docs/agent-workflow.md) — ปรับความเข้มข้นตามขนาดและความเสี่ยงของงาน (งานเล็กหรือไม่มี UI สามารถข้ามขั้นตอนที่ไม่จำเป็นได้ทันที)
 
-|  ขั้น   | เป้าหมาย                                              | คำสั่ง / สกิล                                                                         | การจัดการแชท / Context                              |
-| :---: | ---------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **1** | ตรวจ Offline Baseline _(และผูก GAS เมื่อเป็นโปรเจกต์จริง)_ | `npm ci && npm run verify` _(Downstream: `gas:login`, `clasp -P` Staging/Prod)_    | **Terminal**                                       |
-| **2** | ตรวจ/ปรับตั้งค่าสกิลกับ GitHub Issues                      | ตรวจสอบ `docs/agents/` _(หรือรัน `/setup-matt-pocock-skills` เฉพาะเมื่อเปลี่ยน Tracker)_ | **แชทใหม่ (ทำครั้งเดียวต่อโปรเจกต์ถ้าต้องการเปลี่ยน)**       |
-| **3** | ตกลงขอบเขต, คำศัพท์ และ Sheet Schema                   | `/grill-with-docs`                                                                 | **แชท A (ปิด Plan Mode)**                           |
-| **4** | ออกแบบ UI & สร้าง Design System                       | `/ui-ux-pro-max`                                                                   | **แชท B (แยกแชทใหม่)**                              |
-| **5** | แปลงเป็น Spec และแตก Tickets บน GitHub Issues         | `/to-spec` → `/to-tickets`                                                         | **กลับไปแชท A** _(แนะนำ commit เอกสารก่อนโค้ด)_       |
-| **6** | ลงมือพัฒนาโค้ด + เทสทีละงาน                              | `/implement #<ticket-number>`                                                      | **แชทใหม่ทุก Ticket (ทีละ 1 Ticket)**                 |
-| **7** | รีวิวมาตรฐาน & สเปกก่อนปิดงาน                            | `/code-review` + `npm run verify`                                                  | **แชทใหม่หรือท้าย Ticket (commit/WIP commit ก่อนรีวิว)** |
+### ภาพรวมขั้นตอนสำหรับงานขนาดใหญ่/เปิดโปรเจกต์ใหม่และการจัดการแชท/Context
+
+|  ขั้น   | เป้าหมาย                                              | คำสั่ง / สกิล                                                                             | การจัดการแชท / Context                              |
+| :---: | ---------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| **1** | ตรวจ Offline Baseline _(และผูก GAS เมื่อเป็นโปรเจกต์จริง)_ | `npm ci && npm run verify` _(Connected Project: `gas:login`, `clasp -P` Staging/Prod)_ | **Terminal**                                       |
+| **2** | ตรวจ/ปรับตั้งค่าสกิลกับ GitHub Issues                      | ตรวจสอบ `docs/agents/` _(หรือรัน `/setup-matt-pocock-skills` เฉพาะเมื่อเปลี่ยน Tracker)_     | **แชทใหม่ (ทำครั้งเดียวต่อโปรเจกต์ถ้าต้องการเปลี่ยน)**       |
+| **3** | ตกลงขอบเขต, คำศัพท์ และ Sheet Schema                   | `/grill-with-docs`                                                                     | **แชท A (ปิด Plan Mode)**                           |
+| **4** | ออกแบบ UI & `DESIGN.md` _(เฉพาะงาน UI Tier 2–3)_     | `frontend-design` / `impeccable` → **PO Design Approval**                              | **แชท B (แยกแชทใหม่)**                              |
+| **5** | แปลงเป็น Spec และแตก Tickets บน GitHub Issues         | `/to-spec` → `/to-tickets`                                                             | **กลับไปแชท A** _(แนะนำ commit เอกสารก่อนโค้ด)_       |
+| **6** | ลงมือพัฒนาโค้ด + เทสทีละงาน                              | `/implement #<ticket-number>` (+ `web-design-guidelines` / `playwright-cli` เมื่องาน UI) | **แชทใหม่ทุก Ticket (ทีละ 1 Ticket)**                 |
+| **7** | รีวิวมาตรฐาน & สเปกก่อนปิดงาน                            | `/code-review` + `npm run verify`                                                      | **แชทใหม่หรือท้าย Ticket (commit/WIP commit ก่อนรีวิว)** |
 
 ### ตัวอย่าง Prompt พร้อมก๊อปในแต่ละขั้น
 
@@ -286,24 +260,19 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 - หากมีการตัดสินใจทางสถาปัตยกรรมที่เข้าครบทั้ง 3 เกณฑ์ ให้บันทึก ADR ใน docs/adr/
 ```
 
-#### ขั้นที่ 4 — `/ui-ux-pro-max` (แชท B — แยกแชทใหม่)
+#### ขั้นที่ 4 — ออกแบบ UI ตาม Impact-Driven 3-Tier Overlay (แชท B — เฉพาะงาน UI)
 
-> **หมายเหตุ (ขอบเขต `python3` และบทบาทสกิล UI/UX):** `python3` จำเป็น**เฉพาะ**สำหรับเรียกใช้ `.agents/skills/ui-ux-pro-max/scripts/search.py` ของสกิล `ui-ux-pro-max` เท่านั้น (`python3 --version`) — **ไม่จำเป็น**สำหรับ Application Runtime, การ build หรือ CI ของโปรเจกต์
->
-> - **Core UI/UX Skills (ติดตั้งพร้อมใช้ ไม่ทับซ้อนกัน):** `ui-ux-pro-max` ใช้สร้าง Design System (`MASTER.md` / page overrides), Vercel `web-design-guidelines` ใช้ตรวจ/audit โค้ด UI และ Accessibility กับ Web Interface Guidelines แบบ offline, และ `playwright-cli` / Playwright MCP ใช้ทำ Interactive Browser QA (เลือกอย่างใดอย่างหนึ่งต่อ session)
-> - **Optional UI/UX Skills (ไม่ได้ติดตั้งล่วงหน้าใน Base Template):** **Anthropic `frontend-design`** (งานออกแบบ visual art direction เฉพาะทาง) และ **Impeccable** (เวิร์กโฟลว์รีวิวและขัดเกลาความประณีตของ UI) ให้เพิ่มเฉพาะเมื่อโปรเจกต์ปลายทางต้องการจริงเท่านั้น
+> **หมายเหตุ (Global-First 4-Tool Frontend Design Matrix):** งานที่ไม่แตะ UI (`None`) ให้ข้ามเครื่องมือ UI ทั้งหมด; งาน UI ระดับ **Tier 2** (หน้าใหม่/component flow) และ **Tier 3** (greenfield / major redesign) ใช้ `frontend-design` (direction) + `impeccable` (visual system & project-level `DESIGN.md` ตาม Open `DESIGN.md` Spec) และ**ต้องได้รับ PO Design Approval ก่อนเขียนโค้ดเสมอ** จากนั้นตรวจด้วย `web-design-guidelines` และ `playwright-cli` (รายละเอียดใน [`docs/agent-workflow.md`](docs/agent-workflow.md))
 
 ```text
-/ui-ux-pro-max
-อ่าน GLOSSARY.md เพื่อเข้าใจบริบทของระบบ แล้วช่วยออกแบบ Design System สำหรับโปรเจกต์นี้
-โดยบันทึกผลลง design-system/<project>/MASTER.md (และไฟล์หน้าย่อยใน design-system/<project>/pages/ ถ้าจำเป็น)
+อ่าน GLOSSARY.md เพื่อเข้าใจบริบทของระบบ แล้วช่วยวาง visual direction และร่าง project-level DESIGN.md (Open DESIGN.md Spec) สำหรับโปรเจกต์นี้ เพื่อขอ PO Design Approval ก่อนเริ่ม implement
 ```
 
 #### ขั้นที่ 5 — `/to-spec` → `/to-tickets` (กลับไปแชท A)
 
 ```text
 /to-spec
-สรุปข้อตกลงทั้งหมดจากแชทนี้ร่วมกับ GLOSSARY.md และ design-system/ เป็น Spec แล้ว publish ลง GitHub Issues ตาม docs/agents/issue-tracker.md
+สรุปข้อตกลงทั้งหมดจากแชทนี้ร่วมกับ GLOSSARY.md และ DESIGN.md (ถ้ามี) เป็น Spec แล้ว publish ลง GitHub Issues ตาม docs/agents/issue-tracker.md
 ```
 
 เมื่อตรวจ Spec Issue เรียบร้อยแล้ว ให้รันต่อในแชท A:
@@ -313,13 +282,13 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 แตก Spec จาก GitHub Issue #<spec-number> ออกเป็น Tickets ย่อยที่จบได้ใน 1 แชทต่อ 1 Ticket บน GitHub Issues
 ```
 
-> **แนะนำ:** ก่อนเริ่มลงมือเขียนโค้ด ให้ `git commit` เอกสารตั้งต้น (`GLOSSARY.md`, `docs/adr/`, `design-system/`) เก็บไว้ก่อน เพื่อให้ `git diff` ตอน `/code-review` สะอาดและเห็นเฉพาะโค้ดของฟีเจอร์
+> **แนะนำ:** ก่อนเริ่มลงมือเขียนโค้ด ให้ `git commit` เอกสารตั้งต้น (`GLOSSARY.md`, `docs/adr/`, `DESIGN.md` ถ้ามี) เก็บไว้ก่อน เพื่อให้ `git diff` ตอน `/code-review` สะอาดและเห็นเฉพาะโค้ดของฟีเจอร์
 
 #### ขั้นที่ 6 — `/implement` (แชทใหม่ — ทีละ 1 Ticket)
 
 ```text
 /implement #<ticket-number>
-อ้างอิง CODING_STANDARDS.md, GLOSSARY.md และ design-system/ อย่างเคร่งครัด และรัน npm run verify ให้ผ่าน
+อ้างอิง CODING_STANDARDS.md, GLOSSARY.md และ DESIGN.md (ถ้ามี) อย่างเคร่งครัด และรัน npm run verify ให้ผ่าน
 ```
 
 #### ขั้นที่ 7 — `/code-review` (commit ก่อนรีวิว)
@@ -343,8 +312,9 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 ## ลูปประจำวัน (ตั้งแต่ฟีเจอร์ที่ 2 เป็นต้นไป)
 
 - **พัฒนาฟีเจอร์ใหม่:**
-  `/grill-with-docs` → `/to-spec` → (`/to-tickets`) → `/implement` → `/code-review`
-  - เรียก `/ui-ux-pro-max` **เฉพาะเมื่อมีหน้าใหม่** ที่ต้องสร้าง override เพิ่มใน `design-system/<project>/pages/`
+  - งานใหญ่/ซับซ้อน: `/grill-with-docs` → `/to-spec` → (`/to-tickets`) → `/implement` → `/code-review` → `npm run verify`
+  - งานเล็ก/ความเสี่ยงต่ำ: ข้าม grilling/spec/tickets แล้วใช้ TDD + implementation + `npm run verify` ได้ทันที (ดู [`docs/agent-workflow.md`](docs/agent-workflow.md))
+  - เลือก UI Tier (`None` / `Tier 1`–`Tier 3`) ตามผลกระทบจริงของงาน และขอ **PO Design Approval** ก่อนสร้าง UI surface ใหม่หรือทำ major redesign
 - **แก้บั๊กยากหรือปัญหา Performance:**
   เปิด **แชทใหม่** แล้วใช้ `/diagnosing-bugs` เพื่อไล่หาสาเหตุเชิงระบบก่อนลงมือแก้
 - **ดูแล Base Template ระยะยาว:**
@@ -356,25 +326,22 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 
 ### 1. Root Scripts (`package.json`)
 
-| คำสั่ง                                                        | คำสั่งจริง / คำอธิบาย                                                                                                                                                                   |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                                               | เปิด Vite dev server ของ `frontend/` พร้อม dev-only offline mock API ที่ `/api/gas` เมื่อยังไม่ตั้ง `VITE_GAS_API_URL`                                                                        |
-| `npm run build`                                             | Build ทั้ง `frontend/dist/` (Vite, ไม่มี dev mock) และ `backend/dist/` (`esbuild` สำหรับ GAS)                                                                                            |
-| `npm run check`                                             | รันชุดตรวจสอบครบ `typecheck` + `lint` + `format:check` + `test` + `agents:check` ทั้ง `frontend`, `backend`, `contract` และ `tooling`                                                   |
-| `npm run verify:gas-bundle`                                 | ตรวจ `backend/dist/` แบบ offline (เฉพาะ `Code.js` + `appsscript.json`, global `doGet`/`doPost`, size budget)                                                                        |
-| `npm run test:e2e`                                          | รัน Playwright E2E + responsive + `@axe-core/playwright` WCAG 2.2 AA กับ production bundle (`vite preview`)                                                                           |
-| `npm run verify`                                            | รัน offline quality gate ครบชุด (`check` → `build` → `verify:gas-bundle` → `test:e2e`)                                                                                                |
-| `npm run typecheck`                                         | รัน `tsc --noEmit` ทั้ง `frontend`, `backend`, `tests/contract` และ `tests/e2e`                                                                                                        |
-| `npm run lint`                                              | รัน `eslint` ทั้ง `frontend`, `backend`, `tests/contract`, `tests/e2e`, `tests/fixtures`, `playwright.config.ts` และ `scripts`                                                         |
-| `npm run format:check`                                      | ตรวจฟอร์แมตทั้ง repo ด้วย `prettier --check .`                                                                                                                                          |
-| `npm run test`                                              | รัน Vitest tests แบบ offline ครบทั้ง `frontend`, `backend`, `contract` และ `tooling`                                                                                                   |
-| `npm run test:contract`                                     | รันเฉพาะ cross-workspace API contract tests (`tests/contract/api.contract.test.ts`)                                                                                                  |
-| `npm run test:tooling`                                      | รันเฉพาะ offline tooling tests (`scripts/**/*.test.mjs`)                                                                                                                             |
-| `npm run test:watch`                                        | รัน Vitest โหมด watch ครอบคลุม `frontend`, `backend`, `contract` และ `tooling` ผ่าน `vitest.config.ts`                                                                                 |
-| `npm --workspace=frontend run test -- path/to/file.test.ts` | รันเทสทีละไฟล์ฝั่ง `frontend` (เปลี่ยนเป็น `--workspace=backend` สำหรับฝั่ง backend)                                                                                                           |
-| `npm run skills:sync`                                       | ซิงก์ canonical skills ทั้ง 15 ตัวลง `.agents/skills/` แบบ agent-neutral ตาม commit/version ที่ตรึงไว้ใน `skills-lock.json` (รองรับ `-- --verify` และ `-- --dry-run`, ไม่ใช้ floating `latest`) |
-| `npm run agents:setup`                                      | ตั้งค่า local multi-agent adapter แบบ offline, idempotent, opt-in ต่อ agent (`-- --agent claude\|codex\|antigravity\|all`, รองรับ `-- --dry-run`) และไม่ทับโฟลเดอร์/คอนฟิกเดิมของผู้ใช้          |
-| `npm run agents:check`                                      | ตรวจ multi-agent drift แบบ offline ใน `npm run check` (instruction SSOT, `.gitignore`, pinned skills/frontmatter/hash, MCP parity, zero secrets, `.claude/skills` link หากมี)        |
+| คำสั่ง                                                        | คำสั่งจริง / คำอธิบาย                                                                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                               | เปิด Vite dev server ของ `frontend/` พร้อม dev-only offline mock API ที่ `/api/gas` เมื่อยังไม่ตั้ง `VITE_GAS_API_URL`                |
+| `npm run build`                                             | Build ทั้ง `frontend/dist/` (Vite, ไม่มี dev mock) และ `backend/dist/` (`esbuild` สำหรับ GAS)                                    |
+| `npm run check`                                             | รันชุดตรวจสอบครบ `typecheck` + `lint` + `format:check` + `test` ทั้ง `frontend`, `backend`, `contract` และ `tooling`            |
+| `npm run verify:gas-bundle`                                 | ตรวจ `backend/dist/` แบบ offline (เฉพาะ `Code.js` + `appsscript.json`, global `doGet`/`doPost`, size budget)                |
+| `npm run test:e2e`                                          | รัน Playwright E2E + responsive + `@axe-core/playwright` WCAG 2.2 AA กับ production bundle (`vite preview`)                   |
+| `npm run verify`                                            | รัน offline quality gate ครบชุด (`check` → `build` → `verify:gas-bundle` → `test:e2e`)                                        |
+| `npm run typecheck`                                         | รัน `tsc --noEmit` ทั้ง `frontend`, `backend`, `tests/contract` และ `tests/e2e`                                                |
+| `npm run lint`                                              | รัน `eslint` ทั้ง `frontend`, `backend`, `tests/contract`, `tests/e2e`, `tests/fixtures`, `playwright.config.ts` และ `scripts` |
+| `npm run format:check`                                      | ตรวจฟอร์แมตทั้ง repo ด้วย `prettier --check .`                                                                                  |
+| `npm run test`                                              | รัน Vitest tests แบบ offline ครบทั้ง `frontend`, `backend`, `contract` และ `tooling`                                           |
+| `npm run test:contract`                                     | รันเฉพาะ cross-workspace API contract tests (`tests/contract/api.contract.test.ts`)                                          |
+| `npm run test:tooling`                                      | รันเฉพาะ offline tooling tests (`scripts/**/*.test.mjs`)                                                                     |
+| `npm run test:watch`                                        | รัน Vitest โหมด watch ครอบคลุม `frontend`, `backend`, `contract` และ `tooling` ผ่าน `vitest.config.ts`                         |
+| `npm --workspace=frontend run test -- path/to/file.test.ts` | รันเทสทีละไฟล์ฝั่ง `frontend` (เปลี่ยนเป็น `--workspace=backend` สำหรับฝั่ง backend)                                                   |
 
 ### 2. Backend & `@google/clasp` v3 Scripts (`backend/package.json`)
 
@@ -410,7 +377,7 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 
 - **Triggers & Safety:** รันอัตโนมัติบน `push` ไปยัง `main` และทุก `pull_request` โดยจำกัดสิทธิ์ไว้ที่ `permissions: contents: read`, ยกเลิกรันเก่าที่ซ้ำซ้อนเฉพาะใน `pull_request` (ไม่ยกเลิกรันบน `main`) และตรึง runtime ที่ **Node.js 26 Active LTS + npm 11** จาก `.nvmrc`
 - **Two Required Merge-Gate Jobs (100% Offline, Zero GAS Secrets):**
-  1. `quality`: รัน `npm ci`, `npm run check` (รวม `typecheck`, `lint`, `format:check`, `test` และ `agents:check`), `VITE_GAS_API_URL=/api/gas npm run build`, `npm run verify:gas-bundle` แล้ว upload production bundle เป็น artifact `frontend-dist`
+  1. `quality`: รัน `npm ci`, `npm run check` (รวม `typecheck`, `lint`, `format:check` และ `test`), `VITE_GAS_API_URL=/api/gas npm run build`, `npm run verify:gas-bundle` แล้ว upload production bundle เป็น artifact `frontend-dist`
   2. `e2e` (`needs: quality`): รัน `npm ci`, download artifact `frontend-dist`, cache และติดตั้ง Chromium (`~/.cache/ms-playwright`) แล้วรัน `PLAYWRIGHT_SKIP_BUILD=1 npm run test:e2e` เพื่อตรวจ E2E, responsive และ WCAG 2.2 AA Axe กับ production bundle จริงโดยไม่ build ซ้ำและไม่เรียก live GAS
 - **Branch Protection & GitHub Flow:** ตั้งค่า Branch Protection บน `main` ให้บังคับผ่านทั้ง status checks `quality` และ `e2e` ก่อน merge และจำไว้ว่า **การ merge เข้า `main` จะไม่ auto-deploy ขึ้น Production** (ADR-0006)
 - **PR & Issue Templates:** `.github/pull_request_template.md` ครอบคลุมสรุปงาน, ลิงก์ GitHub Issue (`Closes #` / `Part of #`), Verification และ Security/Schema Checklist ส่วน `.github/ISSUE_TEMPLATE/` (`bug_report.md`, `feature_request.md`, `config.yml` พร้อม `blank_issues_enabled: true`) ช่วยเปิด issue แบบติดป้าย `needs-triage` โดยไม่ซ้ำซ้อนกับเทมเพลตของ `/to-spec` และ `/to-tickets`
@@ -436,6 +403,6 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 - `.env*` (ยกเว้น `.env.example` เช่น `frontend/.env.example`, `backend/.env.example`)
 - `.clasp*.json` และ `.clasprc.json` (track เฉพาะ `backend/.clasp.json.example`)
 - `.scratch/` (local scratchpad เฉพาะเครื่อง — Specs และ Tickets หลักใช้ GitHub Issues ตาม `docs/agents/issue-tracker.md`)
-- `.claude/skills` (local skills adapter สำหรับ Claude Code ที่สร้างจาก `npm run agents:setup -- --agent claude`)
+- `.impeccable/` (local design tool runtime artifacts ในระดับ root, `frontend/` และ `backend/` — ถูกดักทั้งใน `.gitignore`, `.prettierignore` และ ESLint)
 - `.playwright-cli/`, `playwright-report/`, `test-results/` (snapshots, reports และ artifacts จาก Playwright)
 - `node_modules/`, `dist/`, `build/`

@@ -1,6 +1,6 @@
 # Multi-agent single source of truth with non-destructive local adapters
 
-Status: accepted
+Status: superseded by ADR-0008
 
 Maintain `AGENTS.md` and `.agents/skills/` as the single canonical source of truth across Antigravity, Claude Code, and OpenAI Codex CLI, bridge Claude Code via a cross-platform `CLAUDE.md` (`@AGENTS.md` import) and a gitignored `.claude/skills` adapter generated non-destructively by `agents:setup`, keep MCP definitions synchronized between `.mcp.json` and `.codex/config.toml` without secrets, and enforce drift checks offline via `agents:check`.
 

@@ -13,7 +13,7 @@ Read `CODING_STANDARDS.md`, `GLOSSARY.md`, `docs/adr/`, and `docs/runbooks/deplo
 - `tests/` — Shared plain `Item` fixtures (`tests/fixtures/items.ts`), cross-workspace API contract tests (`tests/contract/`), and offline Playwright E2E + Axe tests (`tests/e2e/`).
 - `scripts/` — Guarded Staging/Production GAS deployment script (`scripts/gas-deploy.mjs`) and its offline unit tests.
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
-- `docs/adr/` — Architecture Decision Records (`0000-template.md`, `0001`–`0007`).
+- `docs/adr/` — Architecture Decision Records (`0000-template.md`, `0001`–`0008`).
 - `docs/agents/` — Repository Matt Pocock agent configuration (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
 - `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, GAS browser verification boundaries, and optional Global Skills bootstrap guide.
 - `docs/runbooks/deployment-and-operations.md` — Staging/Production setup, Security Review, releases, hotfixes, rollbacks, and Expand–Contract migrations.

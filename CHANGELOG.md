@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Global-First Multi-Agent & Frontend Design Baseline (ADR-0008):** Added `docs/adr/0008-global-first-multi-agent-and-frontend-design-baseline.md` superseding `ADR-0007`, and added the read-on-demand execution playbook `docs/agent-workflow.md` covering the 6-task Proportional Workflow Matrix, decoupled Impact-Driven 3-Tier Frontend Design Overlay (`impeccable`, `frontend-design`, `web-design-guidelines`, `playwright-cli`), mandatory PO Design Approval Gate, GAS browser verification boundaries, Downstream Artifact Policy, Graceful Degradation Contract, and manual opt-in Verified Global Skills Bootstrap Guide.
+- **Template Lifecycle Glossary Terms:** Added `Base Template`, `Connected Project`, and `Verification Gate` definitions to `GLOSSARY.md` alongside the preserved starter `Item` sample and Sheet-to-Entity Mapping.
+- **`.impeccable/` Ignore Hygiene:** Ignored `.impeccable/` runtime artifacts consistently across `.gitignore`, `.prettierignore`, and ESLint configs (`frontend/eslint.config.js`, `backend/eslint.config.js`, `scripts/eslint.config.mjs`).
+
+### Changed
+
+- **Canonical SSOT & Matt Pocock Agent Configs:** Refactored `AGENTS.md` into a concise Global-First SSOT preserving all GAS guardrails and adding the `setup-matt-pocock-skills` override rule protecting single-line `CLAUDE.md` (`@AGENTS.md`) plus Quick Routing to `docs/agent-workflow.md`; upgraded `docs/agents/issue-tracker.md` (Target Repository verification, explicit `--repo` targeting, bootstrap safety, `.scratch/` Local Markdown fallback), `docs/agents/domain.md` (single-context default + multi-context expansion), and `docs/agents/triage-labels.md` (Bootstrap & Remote Label Safety).
+- **Governance & Documentation Alignment:** Updated `ADR-0007` status to `superseded by ADR-0008` (preserving its body verbatim), removed the retired skill path comment from `docs/adr/0000-template.md`, aligned `CODING_STANDARDS.md`, `.github/workflows/ci.yml` offline check step label, `.github/pull_request_template.md`, and `README.md` with the Global-First baseline and `Connected Project` terminology while keeping package version at `1.0.0`.
+
+### Removed
+
+- Retired all 15 bundled repository skills under `.agents/skills/` (including `ui-ux-pro-max`), `skills-lock.json`, project-level MCP configuration files (`.mcp.json`, `.codex/config.toml`), legacy multi-agent scripts and tests (`scripts/skills-sync.*`, `scripts/agents-setup.*`, `scripts/agents-check.*`) and their npm scripts (`skills:sync`, `agents:setup`, `agents:check`), obsolete `.claude/skills` ignore entries, and the unused local `@playwright/cli` devDependency (retaining `@playwright/test` and `@axe-core/playwright` intact for core automated E2E and WCAG 2.2 AA scans).
+
 ## [1.0.0] - 2026-11-28
 
 First production-ready release of the **React + GAS Standard Starter Template** — a lean, security-by-default, offline-verifiable two-workspace monorepo (`frontend/` and `backend/`) with full multi-agent support (**Antigravity**, **Claude Code**, and **OpenAI Codex CLI**) and zero Optional libraries pre-installed.
