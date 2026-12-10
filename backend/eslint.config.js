@@ -10,7 +10,7 @@ const nodeOnlyGlobals = Object.keys(globals.node)
   }));
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  { ignores: ['dist/**', '.impeccable/**', '**/.impeccable/**'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['src/**/*.ts'],

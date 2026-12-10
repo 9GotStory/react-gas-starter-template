@@ -22,7 +22,7 @@
     "typecheck": "npm --workspace=frontend run typecheck && npm --workspace=backend run typecheck && tsc -p tests/contract/tsconfig.json --noEmit && tsc -p tests/e2e/tsconfig.json --noEmit",
     "lint": "npm --workspace=frontend run lint && npm --workspace=backend run lint && eslint --config tests/contract/eslint.config.mjs tests/contract && eslint --config tests/e2e/eslint.config.mjs tests/e2e tests/fixtures playwright.config.ts && eslint --config scripts/eslint.config.mjs scripts",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run agents:check",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "verify:gas-bundle": "npm --workspace=backend run verify:gas-bundle",
     "verify": "npm run check && npm run build && npm run verify:gas-bundle && npm run test:e2e",
     "gas:login": "npm --workspace=backend run gas:login",
@@ -38,14 +38,10 @@
     "gas:open:prod": "npm --workspace=backend run gas:open:prod",
     "gas:deploy": "npm --workspace=backend run gas:deploy",
     "gas:deploy:staging": "node scripts/gas-deploy.mjs --env staging --action deploy",
-    "gas:deploy:prod": "node scripts/gas-deploy.mjs --env prod --action deploy",
-    "skills:sync": "node scripts/skills-sync.mjs",
-    "agents:setup": "node scripts/agents-setup.mjs",
-    "agents:check": "node scripts/agents-check.mjs"
+    "gas:deploy:prod": "node scripts/gas-deploy.mjs --env prod --action deploy"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/cli": "^0.1.25",
     "@playwright/test": "^1.65.1",
     "prettier": "^3.10.1",
     "vitest": "^5.1.2"
