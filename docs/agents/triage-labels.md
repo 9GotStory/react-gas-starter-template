@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repo's issue tracker.
+The Matt Pocock engineering skills speak in terms of five canonical triage roles. This file maps those roles to the actual label strings used in this repository's issue tracker.
 
 | Label in mattpocock/skills | Label in our tracker | Meaning                                  |
 | -------------------------- | -------------------- | ---------------------------------------- |
@@ -10,6 +10,13 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+When a skill mentions a role (for example, "apply the AFK-ready triage label"), use the corresponding label string from the **Label in our tracker** column. Downstream `Connected Project` repos may edit that column to match existing tracker labels.
 
-Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
+## Bootstrap & Remote Label Safety
+
+- **No automatic remote creation during bootstrap**: initializing a project from this `Base Template` must never automatically create labels on a remote GitHub repository.
+- **Explicit creation when enabling GitHub triage**: when enabling `/triage` in a downstream `Connected Project`, first verify the Target Repository (`gh repo view --json nameWithOwner`), then explicitly create any missing labels with:
+
+  ```bash
+  gh label create <name> --repo <owner>/<repo>
+  ```
