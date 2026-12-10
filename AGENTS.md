@@ -15,9 +15,14 @@ Read `CODING_STANDARDS.md`, `GLOSSARY.md`, `docs/adr/`, and `docs/runbooks/deplo
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
 - `docs/adr/` — Architecture Decision Records (`0000-template.md`, `0001`–`0007`).
 - `docs/agents/` — Repository Matt Pocock agent configuration (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
+- `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, GAS browser verification boundaries, and optional Global Skills bootstrap guide.
 - `docs/runbooks/deployment-and-operations.md` — Staging/Production setup, Security Review, releases, hotfixes, rollbacks, and Expand–Contract migrations.
 - `.github/` — Offline CI merge gates (`workflows/ci.yml`: `quality` → `e2e`), weekly grouped Dependabot (`dependabot.yml`), and PR/Issue templates.
 - `CODING_STANDARDS.md`, `GLOSSARY.md`, `CHANGELOG.md` — Standards, domain vocabulary, and Keep a Changelog history.
+
+## Quick Routing
+
+For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fix, Refactoring, Maintenance), impact-driven UI Tier 1–3 selection (skip UI tools on non-UI work; require PO Design Approval before new UI surfaces or major redesigns), Graceful Degradation when skills are missing, GAS interactive vs. automated browser verification boundaries, or optional Global Skills bootstrap, read [docs/agent-workflow.md](docs/agent-workflow.md) on demand.
 
 ## Hard Guardrails
 
