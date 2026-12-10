@@ -27,9 +27,9 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@google/clasp": "^3.4.1",
-    "@types/google-apps-script": "^2.0.16",
+    "@types/google-apps-script": "^2.0.18",
     "esbuild": "^0.28.2",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "typescript": "^7.0.2",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
