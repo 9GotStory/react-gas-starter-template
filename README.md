@@ -262,7 +262,7 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 
 #### ขั้นที่ 4 — ออกแบบ UI ตาม Impact-Driven 3-Tier Overlay (แชท B — เฉพาะงาน UI)
 
-> **หมายเหตุ (Global-First 4-Tool Frontend Design Matrix):** งานที่ไม่แตะ UI (`None`) ให้ข้ามเครื่องมือ UI ทั้งหมด; งาน UI ระดับ **Tier 2** (หน้าใหม่/component flow) และ **Tier 3** (greenfield / major redesign) ใช้ `frontend-design` (direction) + `impeccable` (visual system & project-level `DESIGN.md` ตาม Open `DESIGN.md` Spec) และ**ต้องได้รับ PO Design Approval ก่อนเขียนโค้ดเสมอ** จากนั้นตรวจด้วย `web-design-guidelines` และ `playwright-cli` (รายละเอียดใน [`docs/agent-workflow.md`](docs/agent-workflow.md))
+> **หมายเหตุ (Global-First 4-Tool Frontend Design Matrix):** งานที่ไม่แตะ UI (`None`) ให้ข้ามเครื่องมือ UI ทั้งหมด; งาน UI ระดับ **Tier 2** (หน้าใหม่/component flow) อ่าน project-level `DESIGN.md` (ถ้ามี) → ขอ **PO Design Approval** (สำหรับ UI surface ใหม่) → implement & craft ด้วย `impeccable`; งานระดับ **Tier 3** (greenfield / major redesign) ใช้ `frontend-design` (creative direction) → `impeccable` (visual system & `DESIGN.md` ตาม Open `DESIGN.md` Spec) → ขอ **PO Design Approval** → implement; ทั้งสองระดับปิดท้ายด้วย `web-design-guidelines` และ `playwright-cli` (รายละเอียดใน [`docs/agent-workflow.md`](docs/agent-workflow.md))
 
 ```text
 อ่าน GLOSSARY.md เพื่อเข้าใจบริบทของระบบ แล้วช่วยวาง visual direction และร่าง project-level DESIGN.md (Open DESIGN.md Spec) สำหรับโปรเจกต์นี้ เพื่อขอ PO Design Approval ก่อนเริ่ม implement
