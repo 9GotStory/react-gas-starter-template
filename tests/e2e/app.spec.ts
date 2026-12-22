@@ -9,9 +9,10 @@ import {
   MOCK_GAS_API_PATH,
   MOCK_HTML_ERROR_BODY,
 } from '../fixtures/items';
+import { E2E_BUNDLE_DIR } from './bundleDir';
 
 const WCAG_22_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const FRONTEND_DIST_ASSETS_DIR = resolve(process.cwd(), 'frontend/dist/assets');
+const FRONTEND_DIST_ASSETS_DIR = resolve(process.cwd(), E2E_BUNDLE_DIR, 'assets');
 
 /**
  * Automated WCAG 2.2 AA scan via `@axe-core/playwright`.
