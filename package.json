@@ -20,7 +20,7 @@
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "typecheck": "npm --workspace=frontend run typecheck && npm --workspace=backend run typecheck && tsc -p tests/contract/tsconfig.json --noEmit && tsc -p tests/e2e/tsconfig.json --noEmit",
-    "lint": "npm --workspace=frontend run lint && npm --workspace=backend run lint && eslint --config tests/contract/eslint.config.mjs tests/contract && eslint --config tests/e2e/eslint.config.mjs tests/e2e tests/fixtures playwright.config.ts && eslint --config scripts/eslint.config.mjs scripts",
+    "lint": "npm --workspace=frontend run lint && npm --workspace=backend run lint && eslint --config tests/contract/eslint.config.mjs tests/contract && eslint --config tests/e2e/eslint.config.mjs tests/e2e tests/fixtures playwright.config.ts vitest.config.ts && eslint --config scripts/eslint.config.mjs scripts",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "verify:gas-bundle": "npm --workspace=backend run verify:gas-bundle",

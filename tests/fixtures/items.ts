@@ -32,6 +32,17 @@ export const MOCK_HTML_ERROR_BODY =
 
 const MAX_ITEM_CODE_LENGTH = 64;
 const MAX_ITEM_NAME_LENGTH = 200;
+const MAX_REQUEST_BODY_LENGTH = 16_384;
+
+/**
+ * Limits the mock enforces. They duplicate the backend's values because `frontend/` (which
+ * loads this file) must not import `backend/`; the contract test keeps the two in step.
+ */
+export const MOCK_GAS_LIMITS = {
+  maxItemCodeLength: MAX_ITEM_CODE_LENGTH,
+  maxItemNameLength: MAX_ITEM_NAME_LENGTH,
+  maxRequestBodyLength: MAX_REQUEST_BODY_LENGTH,
+} as const;
 const FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
 
 function validateAndSanitizeField(
@@ -96,6 +107,16 @@ export function createMockGasController(
     },
 
     handlePost(rawBody) {
+      if (rawBody.length > MAX_REQUEST_BODY_LENGTH) {
+        return jsonResponse({
+          ok: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: `Request payload must not exceed ${MAX_REQUEST_BODY_LENGTH} characters`,
+          },
+        });
+      }
+
       let parsed: unknown;
       try {
         parsed = JSON.parse(rawBody);

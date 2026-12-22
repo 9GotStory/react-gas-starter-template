@@ -31,8 +31,8 @@ describe('App', () => {
     vi.spyOn(gasClient, 'fetchItems').mockResolvedValueOnce([]);
     renderApp();
 
-    const loadingStatus = screen.getByRole('status');
-    expect(loadingStatus).toHaveTextContent(/loading items/i);
+    const loadingStatus = screen.getByText(/loading items/i);
+    expect(loadingStatus).toHaveAttribute('role', 'status');
     expect(screen.getByRole('region', { name: /^items$/i })).toHaveAttribute('aria-busy', 'true');
 
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('App', () => {
     const fetchItemsSpy = vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
     renderApp();
 
-    expect(screen.getByRole('status')).toHaveTextContent(/waiting for a network connection/i);
+    expect(screen.getByText(/waiting for a network connection/i)).toHaveAttribute('role', 'status');
     expect(screen.queryByText(/no items found/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchItemsSpy).not.toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe('App', () => {
     onlineManager.setOnline(true);
 
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/waiting for a network connection/i)).not.toBeInTheDocument();
   });
 
   it('refreshes the list after a failed create so a row GAS already wrote is not submitted twice', async () => {
@@ -263,5 +263,84 @@ describe('App', () => {
       /failed to refresh items: failed to fetch/i,
     );
     expect(screen.getByText('Sample Widget')).toBeInTheDocument();
+  });
+
+  it('moves focus to the first blank field when validation fails', async () => {
+    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
+    renderApp();
+    expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
+
+    const codeInput = screen.getByLabelText(/item code/i);
+    const nameInput = screen.getByLabelText(/item name/i);
+    const saveButton = screen.getByRole('button', { name: /^save$/i });
+
+    fireEvent.click(saveButton);
+    expect(codeInput).toHaveFocus();
+
+    fireEvent.change(codeInput, { target: { value: '00123' } });
+    fireEvent.click(saveButton);
+    expect(nameInput).toHaveFocus();
+  });
+
+  it('does not bring back an earlier server error after a later validation error is corrected', async () => {
+    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
+    vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
+      new gasClient.GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
+    );
+
+    renderApp();
+    expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
+
+    const codeInput = screen.getByLabelText(/item code/i);
+    const nameInput = screen.getByLabelText(/item name/i);
+    const saveButton = screen.getByRole('button', { name: /^save$/i });
+
+    fireEvent.change(codeInput, { target: { value: '00123' } });
+    fireEvent.change(nameInput, { target: { value: 'Widget' } });
+    fireEvent.click(saveButton);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/must not exceed 64 characters/i);
+
+    fireEvent.change(codeInput, { target: { value: '' } });
+    fireEvent.click(saveButton);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /both item code and item name are required/i,
+    );
+
+    fireEvent.change(codeInput, { target: { value: '00124' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('announces a successful save and keeps text typed while the save was in flight', async () => {
+    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
+    let resolveCreate!: (value: gasClient.ItemDto) => void;
+    vi.spyOn(gasClient, 'createItem').mockReturnValueOnce(
+      new Promise<gasClient.ItemDto>((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+
+    renderApp();
+    expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
+
+    const codeInput = screen.getByLabelText(/item code/i);
+    const nameInput = screen.getByLabelText(/item name/i);
+    fireEvent.change(codeInput, { target: { value: '00123' } });
+    fireEvent.change(nameInput, { target: { value: 'First Widget' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await screen.findByRole('button', { name: /saving/i });
+
+    // The user starts the next item before the first save returns
+    fireEvent.change(nameInput, { target: { value: 'Second Widget' } });
+
+    resolveCreate({
+      id: 'item-7',
+      code: '00123',
+      name: 'First Widget',
+      createdAt: '2026-11-27T00:00:00.000Z',
+    });
+
+    expect(await screen.findByText('Item 00123 saved.')).toHaveAttribute('role', 'status');
+    expect(codeInput).toHaveValue('');
+    expect(nameInput).toHaveValue('Second Widget');
   });
 });

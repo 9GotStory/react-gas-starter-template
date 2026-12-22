@@ -1,6 +1,6 @@
 # Deployment & Operations Runbook
 
-> **Scope:** Concise solo-dev day-2 operational runbook for downstream projects created from `react-gas-starter-template` (ADR-0002, ADR-0003, ADR-0006).
+> **Scope:** Concise solo-dev day-2 operational runbook for `Connected Projects` created from `react-gas-starter-template` (ADR-0002, ADR-0003, ADR-0006).
 >
 > **Base Template Offline Boundary:** Do **not** execute `clasp` commands, create GAS projects, bind Google Sheets, or request Google credentials inside the unconnected Base Template repository. Verify the Base Template strictly offline with `npm ci && npm run verify`.
 
@@ -22,7 +22,7 @@ Keep exactly **three** environments (do not split UAT out of Staging):
 
 ## 2. One-Time Environment Setup (Connected Projects Only)
 
-Perform once per downstream project after `npm ci && npm run verify` passes:
+Perform once per `Connected Project` after `npm ci && npm run verify` passes:
 
 1. **Authenticate `clasp` locally** (never store `.clasprc.json` or Google OAuth credentials in Git or GitHub Actions):
    ```bash
@@ -73,8 +73,8 @@ Before **any** deployment that changes `webapp.access` to `"ANYONE_ANONYMOUS"` (
 - [ ] **Frontend token hygiene:** the token never appears in a TanStack Query `queryKey`, a URL, a `VITE_*` variable, or a log, and the whole query cache is cleared on sign-out or user switch (`staleTime` is 5 minutes).
 - [ ] **Per-environment access approval recorded:** only after the review above, set `GAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS` in that environment's gitignored `backend/.env.staging` / `backend/.env.prod`. `scripts/gas-deploy.mjs` refuses to push or deploy (including `--dry-run`) any built manifest whose `webapp.access` is wider than `MYSELF` without the exact matching approval, and a Staging approval never covers Production.
 - [ ] **Least-privilege scopes:** confirm `backend/appsscript.json` requests only the minimum `oauthScopes` needed.
-- [ ] **Server-side idempotency (transactional downstream projects):** for transactional, financial, inventory, or non-duplicable writes, confirm a caller-supplied `requestId` is verified inside `LockService.getScriptLock()` against a durable Google Sheet key (never `CacheService` alone; see `CODING_STANDARDS.md` `[SEC-5]`).
-- [ ] **Real-browser verification (Staging):** verify in a real browser (Playwright CLI/MCP) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`). The credential-free `Public Read` `/exec?action=ping` returns `{ "ok": true, "data": { "status": "ok" } }` and is the safe first probe; then verify one `POST` read action with a real token.
+- [ ] **Server-side idempotency (transactional `Connected Projects`):** for transactional, financial, inventory, or non-duplicable writes, confirm a caller-supplied `requestId` is verified inside `LockService.getScriptLock()` against a durable Google Sheet key (never `CacheService` alone; see `CODING_STANDARDS.md` `[SEC-5]`).
+- [ ] **Real-browser verification (Staging):** verify in a real browser (host-level `playwright-cli`) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`). The credential-free `Public Read` `/exec?action=ping` returns `{ "ok": true, "data": { "status": "ok" } }` and is the safe first probe; then verify one `POST` read action with a real token.
 
 ---
 
@@ -228,11 +228,11 @@ Each line carries `severity` (`INFO` / `WARN` / `ERROR`), `timestamp`, `event`, 
 
 ### Quick Error-Code Triage
 
-| Error Code          | Likely Cause                                                              | Immediate Action                                                                                              |
-| ------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `CONFIG_MISSING`    | `SPREADSHEET_ID` missing in Apps Script Project Properties                | Set `SPREADSHEET_ID` in Project Settings → Script Properties for that environment (ADR-0002).                 |
-| `SCHEMA_ERROR`      | Sheet header row missing, renamed, or reordered                           | Inspect sheet header row against `GLOSSARY.md` / `sheetsLogic.ts`; fix header without overwriting data rows.  |
-| `LOCK_TIMEOUT`      | Concurrent writes exceeded `LockService.tryLock()` window                 | Check Cloud Logging for slow executions or quota spikes; confirm batch I/O (`[GAS-1]`) and `finally` unlock.  |
-| `NON_JSON_RESPONSE` | HTTP 200 HTML returned (usually Google Sign-In or Apps Script error page) | Verify Web App deployment access/auth policy (ADR-0003), `/exec` URL, and `302` redirect in browser.          |
-| `TIMEOUT`           | Request exceeded frontend 20s timeout (`gasClient.ts`)                    | Check GAS cold start or execution duration in Executions / Cloud Logging; verify no per-row Sheet loops.      |
-| `INTERNAL_ERROR`    | Unhandled server exception (generic message returned to client)           | Inspect structured JSON error entry in Cloud Logging using timestamp/action; roll back version if widespread. |
+| Error Code          | Likely Cause                                                                                                                                                       | Immediate Action                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONFIG_MISSING`    | `SPREADSHEET_ID` missing in Apps Script Project Properties, or the frontend bundle was built without `VITE_GAS_API_URL` (raised in the browser before any request) | Set `SPREADSHEET_ID` in Project Settings → Script Properties for that environment (ADR-0002); for the browser case, rebuild the frontend with `VITE_GAS_API_URL` set. |
+| `SCHEMA_ERROR`      | A required header (`id`, `code`, `name`, `createdAt`) is missing or renamed in row 1; column order does not matter                                                 | Inspect sheet header row against `GLOSSARY.md` / `sheetsLogic.ts`; fix header without overwriting data rows.                                                          |
+| `LOCK_TIMEOUT`      | Concurrent writes exceeded `LockService.tryLock()` window                                                                                                          | Check Cloud Logging for slow executions or quota spikes; confirm batch I/O (`[GAS-1]`) and `finally` unlock.                                                          |
+| `NON_JSON_RESPONSE` | HTTP 200 HTML returned (usually Google Sign-In or Apps Script error page)                                                                                          | Verify Web App deployment access/auth policy (ADR-0003), `/exec` URL, and `302` redirect in browser.                                                                  |
+| `TIMEOUT`           | Request exceeded frontend 20s timeout (`gasClient.ts`)                                                                                                             | Check GAS cold start or execution duration in Executions / Cloud Logging; verify no per-row Sheet loops.                                                              |
+| `INTERNAL_ERROR`    | Unhandled server exception (generic message returned to client)                                                                                                    | Inspect structured JSON error entry in Cloud Logging using timestamp/action; roll back version if widespread.                                                         |

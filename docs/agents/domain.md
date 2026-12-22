@@ -4,7 +4,7 @@ How engineering skills consume this repository's domain documentation when explo
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root, or **`GLOSSARY-MAP.md`** at the repo root if a downstream `Connected Project` has expanded to multiple contexts (read each context's `GLOSSARY.md` relevant to the topic).
+- **`GLOSSARY.md`** at the repo root, or **`GLOSSARY-MAP.md`** at the repo root if a `Connected Project` has expanded to multiple contexts (read each context's `GLOSSARY.md` relevant to the topic).
 - **`docs/adr/`**: read ADRs that touch the area you are about to work in. In multi-context repositories, also check context-scoped `docs/adr/` directories (for example, `frontend/src/<context>/docs/adr/` or `backend/src/<context>/docs/adr/`).
 
 If any of these files do not exist yet, **proceed silently**. Do not flag their absence or suggest creating them upfront. The `/domain-modeling` skill creates them lazily when terms or decisions actually get resolved.
@@ -24,7 +24,7 @@ Single-context repo (default for this `Base Template` and most `Connected Projec
 └── backend/
 ```
 
-Multi-context expansion (for a downstream `Connected Project` that genuinely grows multiple bounded contexts, signaled by `GLOSSARY-MAP.md` at the root):
+Multi-context expansion (for a `Connected Project` that genuinely grows multiple bounded contexts, signaled by `GLOSSARY-MAP.md` at the root):
 
 ```text
 /

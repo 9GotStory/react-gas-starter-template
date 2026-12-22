@@ -31,6 +31,28 @@ describe('backend ESLint GAS vs Node.js boundary', () => {
     expect(importResult.errorCount).toBeGreaterThan(0);
   });
 
+  it('rejects browser-only globals in GAS runtime source modules (ARCH-1)', async () => {
+    const eslint = createBackendEslint();
+
+    const [result] = await eslint.lintText(
+      [
+        'export function readTitle(): string {',
+        '  window.localStorage.setItem("seen", "1");',
+        '  return document.title;',
+        '}',
+      ].join('\n'),
+      { filePath: `${backendDir}/src/sample.ts` },
+    );
+
+    const flagged = result.messages
+      .filter((message) => message.ruleId === 'no-restricted-globals')
+      .map((message) => message.message);
+    expect(flagged).toEqual([
+      expect.stringContaining('Browser global "window"'),
+      expect.stringContaining('Browser global "document"'),
+    ]);
+  });
+
   it('allows ES2022 and GAS runtime usage in GAS source modules', async () => {
     const eslint = createBackendEslint();
 

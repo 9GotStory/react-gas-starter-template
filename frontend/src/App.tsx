@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useCreateItem, useItems } from './hooks/useItems';
 
 export function App() {
@@ -11,6 +11,9 @@ export function App() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [validationAttempted, setValidationAttempted] = useState(false);
+  const [savedAnnouncement, setSavedAnnouncement] = useState('');
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const trimmedCode = code.trim();
   const trimmedName = name.trim();
@@ -27,22 +30,27 @@ export function App() {
       return;
     }
 
+    setSavedAnnouncement('');
+
     if (!trimmedCode || !trimmedName) {
+      // Drop any earlier server error so it cannot reappear once the fields are filled in
+      createItemMutation.reset();
       setValidationAttempted(true);
+      (trimmedCode ? nameInputRef : codeInputRef).current?.focus();
       return;
     }
 
     setValidationAttempted(false);
-    createItemMutation.mutate(
-      { code: trimmedCode, name: trimmedName },
-      {
-        onSuccess: () => {
-          setCode('');
-          setName('');
-          setValidationAttempted(false);
-        },
+    const submitted = { code: trimmedCode, name: trimmedName };
+    createItemMutation.mutate(submitted, {
+      onSuccess: (savedItem) => {
+        // Clear only what was submitted: text typed while the save was in flight is kept
+        setCode((current) => (current.trim() === submitted.code ? '' : current));
+        setName((current) => (current.trim() === submitted.name ? '' : current));
+        setValidationAttempted(false);
+        setSavedAnnouncement(`Item ${savedItem.code} saved.`);
       },
-    );
+    });
   };
 
   return (
@@ -76,6 +84,7 @@ export function App() {
               </label>
               <input
                 id="item-code"
+                ref={codeInputRef}
                 name="code"
                 type="text"
                 value={code}
@@ -95,6 +104,7 @@ export function App() {
               </label>
               <input
                 id="item-name"
+                ref={nameInputRef}
                 name="name"
                 type="text"
                 value={name}
@@ -122,6 +132,11 @@ export function App() {
               {formErrorMessage}
             </p>
           )}
+
+          {/* Always mounted so assistive technology announces the text when it changes */}
+          <p role="status" aria-live="polite" className="sr-only">
+            {savedAnnouncement}
+          </p>
         </section>
 
         <section
