@@ -479,6 +479,44 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       expect(harness.operations).toEqual([]);
     });
 
+    it('accepts only own whitelisted action names and rejects inherited object keys and non-object bodies', () => {
+      harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
+      const scriptProperties = vi.spyOn(PropertiesService, 'getScriptProperties');
+
+      const inheritedOrInvalidActions = [
+        'constructor',
+        'toString',
+        'hasOwnProperty',
+        'valueOf',
+        '__proto__',
+        'LISTITEMS',
+        ' listItems',
+        '',
+        0,
+        null,
+        ['listItems'],
+        { name: 'listItems' },
+      ];
+      for (const action of inheritedOrInvalidActions) {
+        expect(parseOutput(doPost(makePostEvent(JSON.stringify({ action }))))).toEqual({
+          ok: false,
+          error: { code: 'INVALID_ACTION', message: 'Unsupported POST action' },
+        });
+      }
+
+      for (const body of ['null', '[]', '"listItems"', '42', 'true', '{}']) {
+        expect(parseOutput(doPost(makePostEvent(body)))).toEqual({
+          ok: false,
+          error: { code: 'INVALID_ACTION', message: 'Unsupported POST action' },
+        });
+      }
+
+      // Rejected before any configuration, Sheet, or lock access
+      expect(scriptProperties).not.toHaveBeenCalled();
+      expect(harness.operations).toEqual([]);
+      expect(vi.mocked(console.error)).not.toHaveBeenCalled();
+    });
+
     it('neutralizes formula injection prefixes (=, +, -, @, tab, CR) on write', () => {
       const formulas = ['=SUM(A1:A2)', '+123', '-123', '@cmd', '\t=1+1', '\r+1'];
       for (const formula of formulas) {
