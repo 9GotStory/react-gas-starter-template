@@ -25,6 +25,10 @@ function makePostEvent(contents: string): GoogleAppsScript.Events.DoPost {
   } as GoogleAppsScript.Events.DoPost;
 }
 
+function postListItems(): unknown {
+  return parseOutput(doPost(makePostEvent(JSON.stringify({ action: 'listItems' }))));
+}
+
 describe('GAS backend entrypoints (doGet & doPost)', () => {
   let harness: MockGasHarness;
 
@@ -41,8 +45,8 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
   });
 
   describe('SPREADSHEET_ID configuration (ADR-0002)', () => {
-    it('returns CONFIG_MISSING on doGet without calling getActiveSpreadsheet', () => {
-      const response = parseOutput(doGet(makeGetEvent('listItems')));
+    it('returns CONFIG_MISSING on listItems without calling getActiveSpreadsheet or acquiring lock', () => {
+      const response = postListItems();
 
       expect(response).toEqual({
         ok: false,
@@ -53,6 +57,7 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       });
       expect(harness.operations).not.toContain('spreadsheet:getActiveSpreadsheet');
       expect(harness.operations.some((op) => op.startsWith('spreadsheet:openById'))).toBe(false);
+      expect(harness.operations.some((op) => op.startsWith('lock:'))).toBe(false);
     });
 
     it('returns CONFIG_MISSING on doPost when SPREADSHEET_ID is blank without acquiring lock', () => {
@@ -77,32 +82,68 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
     });
   });
 
-  describe('doGet read-only behavior and schema validation', () => {
+  describe('doGet Public Reads (ADR-0009)', () => {
+    it('answers ping without touching Script Properties, Sheets, or LockService', () => {
+      harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
+
+      expect(parseOutput(doGet(makeGetEvent('ping')))).toEqual({
+        ok: true,
+        data: { status: 'ok' },
+      });
+      expect(harness.operations).toEqual([]);
+    });
+
+    it('answers ping even when SPREADSHEET_ID is not configured', () => {
+      expect(parseOutput(doGet(makeGetEvent('ping')))).toEqual({
+        ok: true,
+        data: { status: 'ok' },
+      });
+    });
+
+    it('rejects every other GET action, including listItems, without reading any data', () => {
+      harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
+      harness.seedSheet('Items', [[...ITEMS_HEADERS], ['id-1', '00123', 'Widget', 'now']]);
+
+      for (const action of ['listItems', 'createItem', 'deleteAll', undefined]) {
+        expect(parseOutput(doGet(makeGetEvent(action)))).toEqual({
+          ok: false,
+          error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
+        });
+      }
+      expect(harness.operations).toEqual([]);
+    });
+  });
+
+  describe('doPost listItems lock-free read behavior and schema validation', () => {
     beforeEach(() => {
       harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
     });
 
-    it('rejects unsupported GET action with INVALID_ACTION', () => {
-      expect(parseOutput(doGet(makeGetEvent('deleteAll')))).toEqual({
-        ok: false,
-        error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
-      });
-    });
-
     it('performs zero sheet mutations and returns [] when Items sheet does not exist', () => {
-      const response = parseOutput(doGet(makeGetEvent('listItems')));
+      const response = postListItems();
 
       expect(response).toEqual({ ok: true, data: [] });
       expect(harness.sheets.has('Items')).toBe(false);
       expect(harness.operations).toEqual(['spreadsheet:openById:sheet-test-id']);
     });
 
+    it('still reads while ScriptLock is held by a writer, never returning LOCK_TIMEOUT', () => {
+      harness.seedSheet('Items', [[...ITEMS_HEADERS], ['id-1', '00123', 'Widget', 'now']]);
+      harness.setLockAvailable(false);
+
+      expect(postListItems()).toEqual({
+        ok: true,
+        data: [{ id: 'id-1', code: '00123', name: 'Widget', createdAt: 'now' }],
+      });
+      expect(harness.operations.some((op) => op.startsWith('lock:'))).toBe(false);
+    });
+
     it('returns [] with zero mutations when Items sheet exists with no rows or headers only', () => {
       harness.seedSheet('Items', []);
-      expect(parseOutput(doGet(makeGetEvent('listItems')))).toEqual({ ok: true, data: [] });
+      expect(postListItems()).toEqual({ ok: true, data: [] });
 
       harness.seedSheet('Items', [[...ITEMS_HEADERS]]);
-      expect(parseOutput(doGet(makeGetEvent('listItems')))).toEqual({ ok: true, data: [] });
+      expect(postListItems()).toEqual({ ok: true, data: [] });
       expect(
         harness.operations.some((op) => op.includes('setValues') || op.includes('insertSheet')),
       ).toBe(false);
@@ -111,7 +152,7 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
     it('returns SCHEMA_ERROR when required headers are missing', () => {
       harness.seedSheet('Items', [['id', 'code']]);
 
-      expect(parseOutput(doGet(makeGetEvent('listItems')))).toEqual({
+      expect(postListItems()).toEqual({
         ok: false,
         error: {
           code: 'SCHEMA_ERROR',
@@ -130,7 +171,7 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
         ['054', 'Widget Two', '2026-11-21T00:00:00.000Z', 'id-2'],
       ]);
 
-      expect(parseOutput(doGet(makeGetEvent('listItems')))).toEqual({
+      expect(postListItems()).toEqual({
         ok: true,
         data: [
           {
@@ -194,8 +235,8 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       expect(itemsSheet?.writes[0].formatsAtWriteTime).toEqual([['@', '@', '@', '@']]);
       expect(itemsSheet?.writes[1].formatsAtWriteTime).toEqual([['@', '@', '@', '@']]);
 
-      // Verify item is retrievable via doGet with leading zeros intact
-      const getResponse = parseOutput(doGet(makeGetEvent('listItems')));
+      // Verify item is retrievable via listItems with leading zeros intact
+      const getResponse = postListItems();
       expect(getResponse).toEqual({
         ok: true,
         data: [(postResponse as { ok: true; data: unknown }).data],
@@ -454,13 +495,13 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
     });
   });
 
-  describe('structured JSON error logging on doGet unexpected failure', () => {
+  describe('structured JSON error logging on listItems unexpected failure', () => {
     it('logs structured JSON without Spreadsheet ID or secrets and returns generic INTERNAL_ERROR', () => {
       const secretId = 'sheet-prod-secret-42';
       harness.setProperty('SPREADSHEET_ID', secretId);
       harness.setOpenByIdError(new Error(`Cannot open ${secretId} with Bearer secret-abc`));
 
-      const response = parseOutput(doGet(makeGetEvent('listItems')));
+      const response = postListItems();
 
       expect(response).toEqual({
         ok: false,
@@ -476,8 +517,9 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       const parsedLog = JSON.parse(rawLog) as Record<string, unknown>;
       expect(parsedLog).toMatchObject({
         severity: 'ERROR',
-        handler: 'doGet',
+        handler: 'doPost',
         action: 'listItems',
+        phase: 'openSpreadsheet',
         errorCode: 'INTERNAL_ERROR',
         errorName: 'Error',
       });

@@ -113,13 +113,14 @@ describe('dev-only Vite mock GAS middleware', () => {
     expect(result.nextCalled).toBe(true);
   });
 
-  it('serves shared initial Item fixtures on GET and persists created leading-zero items on POST', async () => {
+  it('serves shared initial Item fixtures on POST listItems and persists created leading-zero items on POST createItem', async () => {
     const middleware = createMockGasMiddleware({ apiPath: MOCK_GAS_API_PATH });
 
     const initialGet = await invokeMiddleware(
       middleware,
-      'GET',
-      `${MOCK_GAS_API_PATH}?action=listItems`,
+      'POST',
+      MOCK_GAS_API_PATH,
+      JSON.stringify({ action: 'listItems' }),
     );
     expect(initialGet.nextCalled).toBe(false);
     expect(initialGet.status).toBe(200);
@@ -149,8 +150,9 @@ describe('dev-only Vite mock GAS middleware', () => {
 
     const updatedGet = await invokeMiddleware(
       middleware,
-      'GET',
-      `${MOCK_GAS_API_PATH}?action=listItems`,
+      'POST',
+      MOCK_GAS_API_PATH,
+      JSON.stringify({ action: 'listItems' }),
     );
     const updatedEnvelope = JSON.parse(updatedGet.body) as {
       ok: true;
@@ -160,12 +162,30 @@ describe('dev-only Vite mock GAS middleware', () => {
     expect(updatedEnvelope.data.at(-1)?.code).toBe('00123');
   });
 
+  it('answers the Public Read ping on GET without exposing Item data', async () => {
+    const middleware = createMockGasMiddleware({ apiPath: MOCK_GAS_API_PATH });
+
+    const ping = await invokeMiddleware(middleware, 'GET', `${MOCK_GAS_API_PATH}?action=ping`);
+    expect(ping.status).toBe(200);
+    expect(JSON.parse(ping.body)).toEqual({ ok: true, data: { status: 'ok' } });
+  });
+
   it('returns canonical INVALID_ACTION, INVALID_JSON, and VALIDATION_ERROR envelopes matching backend semantics', async () => {
     const middleware = createMockGasMiddleware({ apiPath: MOCK_GAS_API_PATH });
 
     const missingGetAction = await invokeMiddleware(middleware, 'GET', MOCK_GAS_API_PATH);
     expect(missingGetAction.status).toBe(200);
     expect(JSON.parse(missingGetAction.body)).toEqual({
+      ok: false,
+      error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
+    });
+
+    const getListItems = await invokeMiddleware(
+      middleware,
+      'GET',
+      `${MOCK_GAS_API_PATH}?action=listItems`,
+    );
+    expect(JSON.parse(getListItems.body)).toEqual({
       ok: false,
       error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
     });
