@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Retired all 15 bundled repository skills under `.agents/skills/` (including `ui-ux-pro-max`), `skills-lock.json`, project-level MCP configuration files (`.mcp.json`, `.codex/config.toml`), legacy multi-agent scripts and tests (`scripts/skills-sync.*`, `scripts/agents-setup.*`, `scripts/agents-check.*`) and their npm scripts (`skills:sync`, `agents:setup`, `agents:check`), obsolete `.claude/skills` ignore entries, and the unused local `@playwright/cli` devDependency (retaining `@playwright/test` and `@axe-core/playwright` intact for core automated E2E and WCAG 2.2 AA scans).
 
+### Fixed
+
+- **Deploy guard environment isolation:** `scripts/gas-deploy.mjs` now strips inline `#` comments and quotes from `.env.staging` / `.env.prod` values and compares `SPREADSHEET_ID` by its bare ID, so the same spreadsheet written with a trailing comment, in quotes, or as a full Google Sheets URL in one environment is still rejected as shared between Staging and Production.
+- **Deploy guard on Windows:** the guard starts npm and `@google/clasp` through their JavaScript entrypoints with the current Node binary instead of spawning `npm.cmd` / `npx.cmd`, which Node refuses to run without a shell. A missing clasp installation is reported instead of downloaded. Not exercised on a Windows host.
+- **Stale `Item` list after a failed create:** `useCreateItem` now refreshes the list when a create settles, not only when it succeeds, so a row GAS wrote before a client-side `TIMEOUT` appears instead of inviting a duplicate submit.
+- **False empty state while offline:** the `Item` list shows a waiting status while its first load is paused without a network connection instead of "No items found.", and keeps already-loaded rows visible next to the error when a later refresh fails.
+- **Test coverage of existing guards:** pinned the `doPost` action whitelist (inherited object keys such as `constructor`, non-string actions, and non-object bodies return `INVALID_ACTION` before any Script Properties, Sheet, or lock access) and the deploy sequence stopping at the first failing `clasp` step.
+
 ## [1.0.0] - 2026-11-28
 
 First production-ready release of the **React + GAS Standard Starter Template** — a lean, security-by-default, offline-verifiable two-workspace monorepo (`frontend/` and `backend/`) with full multi-agent support (**Antigravity**, **Claude Code**, and **OpenAI Codex CLI**) and zero Optional libraries pre-installed.
