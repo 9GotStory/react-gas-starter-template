@@ -15,7 +15,7 @@ When a skill mentions a role (for example, "apply the AFK-ready triage label"), 
 ## Bootstrap & Remote Label Safety
 
 - **No automatic remote creation during bootstrap**: initializing a project from this `Base Template` must never automatically create labels on a remote GitHub repository.
-- **Explicit creation when enabling GitHub triage**: when enabling `/triage` in a downstream `Connected Project`, first verify the Target Repository (`gh repo view --json nameWithOwner`), then explicitly create any missing labels with:
+- **Explicit creation when enabling GitHub triage**: when enabling `/triage` in a `Connected Project`, first verify the Target Repository (`gh repo view --json nameWithOwner`), then explicitly create any missing labels with:
 
   ```bash
   gh label create <name> --repo <owner>/<repo>

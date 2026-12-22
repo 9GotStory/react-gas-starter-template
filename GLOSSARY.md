@@ -25,7 +25,7 @@ A read that the backend serves without knowing who the caller is, exposing only 
 _Avoid_: Anonymous read, open read
 
 **Item** _(starter sample)_:
-A sample catalog record stored in the `Items` Google Sheet, identified by a generated UUID (`id`) and a leading-zero-preserving string code (`code`).
+A sample catalog entity stored in the `Items` Google Sheet, identified by a generated UUID (`id`) and a leading-zero-preserving string code (`code`).
 _Avoid_: Row, entry, record
 
 ## Sheet-to-Entity Mapping

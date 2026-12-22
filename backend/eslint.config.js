@@ -9,6 +9,13 @@ const nodeOnlyGlobals = Object.keys(globals.node)
     message: `Node.js global "${name}" is not available in Google Apps Script V8 runtime.`,
   }));
 
+const browserOnlyGlobals = Object.keys(globals.browser)
+  .filter((name) => !(name in globals.es2022) && !(name in globals.node) && name !== 'console')
+  .map((name) => ({
+    name,
+    message: `Browser global "${name}" is not available in Google Apps Script V8 runtime.`,
+  }));
+
 export default tseslint.config(
   { ignores: ['dist/**', '.impeccable/**', '**/.impeccable/**'] },
   {
@@ -23,7 +30,7 @@ export default tseslint.config(
       },
     },
     rules: {
-      'no-restricted-globals': ['error', ...nodeOnlyGlobals],
+      'no-restricted-globals': ['error', ...nodeOnlyGlobals, ...browserOnlyGlobals],
       'no-restricted-imports': [
         'error',
         {
