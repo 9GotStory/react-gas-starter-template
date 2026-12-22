@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_BUNDLE_DIR, E2E_BUNDLE_DIR_NAME } from './tests/e2e/bundleDir';
 import { MOCK_GAS_API_PATH } from './tests/fixtures/items';
 
 const PREVIEW_HOST = '127.0.0.1';
@@ -10,9 +11,9 @@ const PREVIEW_URL = `http://${PREVIEW_HOST}:${PREVIEW_PORT}`;
 const skipBuild =
   process.env.PLAYWRIGHT_SKIP_BUILD === '1' || process.env.PLAYWRIGHT_SKIP_BUILD === 'true';
 
-if (skipBuild && !existsSync(resolve(process.cwd(), 'frontend/dist/index.html'))) {
+if (skipBuild && !existsSync(resolve(process.cwd(), E2E_BUNDLE_DIR, 'index.html'))) {
   throw new Error(
-    'PLAYWRIGHT_SKIP_BUILD is enabled, but frontend/dist/index.html was not found. Build the frontend or download the frontend-dist artifact first.',
+    `PLAYWRIGHT_SKIP_BUILD is enabled, but ${E2E_BUNDLE_DIR}/index.html was not found. Run "npm run test:e2e" once without it, or download the frontend-dist artifact into ${E2E_BUNDLE_DIR}/ first.`,
   );
 }
 
@@ -24,10 +25,11 @@ for (const [key, value] of Object.entries(process.env)) {
 }
 webServerEnv.VITE_GAS_API_URL = MOCK_GAS_API_PATH;
 
-const previewCommand = `npm --workspace=frontend run preview -- --host ${PREVIEW_HOST} --port ${PREVIEW_PORT} --strictPort`;
+// Build and preview a dedicated mock-API bundle so E2E never overwrites the deployable frontend/dist/.
+const previewCommand = `npm --workspace=frontend run preview -- --outDir ${E2E_BUNDLE_DIR_NAME} --host ${PREVIEW_HOST} --port ${PREVIEW_PORT} --strictPort`;
 const webServerCommand = skipBuild
   ? previewCommand
-  : `npm --workspace=frontend run build && ${previewCommand}`;
+  : `npm --workspace=frontend run build -- --outDir ${E2E_BUNDLE_DIR_NAME} && ${previewCommand}`;
 
 export default defineConfig({
   testDir: './tests/e2e',

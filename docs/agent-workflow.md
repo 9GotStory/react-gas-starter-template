@@ -34,7 +34,7 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
 
 ### GAS-Specific Browser Verification Boundaries
 
-- **Core Automated E2E + Accessibility (`npm run test:e2e`, ADR-0004):** Always runs inside `npm run verify` using `@playwright/test` and `@axe-core/playwright` offline against `vite preview` (`frontend/dist/`) with `page.route()` and `tests/fixtures/items.ts`. Automated Axe scans are a minimum WCAG 2.2 AA gate only and never replace manual keyboard, focus, and semantic checks.
+- **Core Automated E2E + Accessibility (`npm run test:e2e`, ADR-0004):** Always runs inside `npm run verify` using `@playwright/test` and `@axe-core/playwright` offline against `vite preview` of the dedicated mock-API bundle `frontend/dist-e2e/` (never the deployable `frontend/dist/`) with `page.route()` and `tests/fixtures/items.ts`. Automated Axe scans are a minimum WCAG 2.2 AA gate only and never replace manual keyboard, focus, and semantic checks.
 - **Interactive Browser QA in the `Base Template` (Offline):** Run host-level `playwright-cli` against `npm run dev` (served by the dev-only offline mock API `frontend/dev/mockGasMiddleware.ts` at `/api/gas`). Never create a GAS project, bind Google Sheets, run `clasp push`/`deploy`, or request Google credentials during `Base Template` work.
 - **Live GAS Browser Verification (`Connected Project` Only):** Once a downstream `Connected Project` is connected to a live Google Apps Script Web App deployment, verify real browser requests via `playwright-cli`—confirming CORS behavior, the HTTP `302` redirect to `script.googleusercontent.com`, and JSON body parsing (rather than an HTML login/error page)—before concluding live GAS integration works.
 
