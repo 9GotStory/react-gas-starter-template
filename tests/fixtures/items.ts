@@ -85,17 +85,14 @@ export function createMockGasController(
 
   return {
     handleGet(searchParams) {
-      const action = searchParams.get('action') ?? '';
-      if (action !== 'listItems') {
+      // `doGet` serves Public Reads only (ADR-0009): `Item` data is never readable via GET.
+      if (searchParams.get('action') !== 'ping') {
         return jsonResponse({
           ok: false,
           error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
         });
       }
-      return jsonResponse({
-        ok: true,
-        data: items.map((item) => ({ ...item })),
-      });
+      return jsonResponse({ ok: true, data: { status: 'ok' } });
     },
 
     handlePost(rawBody) {
@@ -109,12 +106,19 @@ export function createMockGasController(
         });
       }
 
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null ||
-        Array.isArray(parsed) ||
-        (parsed as Record<string, unknown>).action !== 'createItem'
-      ) {
+      const action =
+        typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>).action
+          : undefined;
+
+      if (action === 'listItems') {
+        return jsonResponse({
+          ok: true,
+          data: items.map((item) => ({ ...item })),
+        });
+      }
+
+      if (action !== 'createItem') {
         return jsonResponse({
           ok: false,
           error: { code: 'INVALID_ACTION', message: 'Unsupported POST action' },

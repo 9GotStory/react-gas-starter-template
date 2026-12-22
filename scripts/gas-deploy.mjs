@@ -21,10 +21,21 @@ const ENV_FILES = {
   prod: '.env.prod',
 };
 
+const SPREADSHEET_URL_ID_RE = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/;
+
+/**
+ * Reduces a pasted Google Sheets URL to its bare ID so the same spreadsheet written
+ * as a URL in one environment and as an ID in the other is still detected as identical.
+ */
+function normalizeSpreadsheetId(value) {
+  const match = SPREADSHEET_URL_ID_RE.exec(value);
+  return match ? match[1] : value;
+}
+
 const ISOLATION_FIELDS = [
   { key: 'scriptId', label: 'scriptId' },
   { key: 'deploymentId', label: 'deploymentId' },
-  { key: 'spreadsheetId', label: 'SPREADSHEET_ID' },
+  { key: 'spreadsheetId', label: 'SPREADSHEET_ID', normalize: normalizeSpreadsheetId },
 ];
 
 const VALUE_FLAGS = {
@@ -35,6 +46,10 @@ const VALUE_FLAGS = {
   '--confirm': 'confirm',
   '--root': 'rootDir',
 };
+
+// Fail-closed Web App access level (ADR-0003). Any wider level must be approved per environment.
+const FAIL_CLOSED_WEBAPP_ACCESS = 'MYSELF';
+const APPROVED_WEBAPP_ACCESS_KEY = 'GAS_APPROVED_WEBAPP_ACCESS';
 
 const PLACEHOLDER_RE =
   /^(?:YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|CHANGEME|<[^>]+>|TODO_[A-Z0-9_]+|EXAMPLE_[A-Z0-9_]+)$/i;
@@ -77,6 +92,26 @@ export function maskId(value) {
   return `****${trimmed.slice(-4)}`;
 }
 
+/**
+ * Reads one dotenv value: a quoted value ends at its closing quote, and an unquoted
+ * value ends at the first ` #` so a trailing comment never becomes part of an ID.
+ */
+function parseDotEnvValue(rawValue) {
+  const value = rawValue.trim();
+  const quote = value[0];
+  if (quote === '"' || quote === "'") {
+    const closingIndex = value.indexOf(quote, 1);
+    if (closingIndex > 0) {
+      const afterQuote = value.slice(closingIndex + 1).trim();
+      if (afterQuote === '' || afterQuote.startsWith('#')) {
+        return value.slice(1, closingIndex).trim();
+      }
+    }
+  }
+  const commentIndex = value.search(/\s#/);
+  return (commentIndex === -1 ? value : value.slice(0, commentIndex)).trim();
+}
+
 function parseDotEnvFile(filePath) {
   const vars = {};
   if (!isRegularFile(filePath)) {
@@ -94,15 +129,8 @@ function parseDotEnvFile(filePath) {
       continue;
     }
     const key = trimmed.slice(0, eqIndex).trim();
-    let value = trimmed.slice(eqIndex + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
     if (key) {
-      vars[key] = value.trim();
+      vars[key] = parseDotEnvValue(trimmed.slice(eqIndex + 1));
     }
   }
 
@@ -145,6 +173,7 @@ function loadEnvironmentConfig(rootDir, envName) {
 
   const deploymentId = (envFile.vars.GAS_DEPLOYMENT_ID ?? '').trim();
   const spreadsheetId = (envFile.vars.SPREADSHEET_ID ?? '').trim();
+  const approvedWebappAccess = (envFile.vars[APPROVED_WEBAPP_ACCESS_KEY] ?? '').trim();
 
   return {
     envName,
@@ -156,6 +185,7 @@ function loadEnvironmentConfig(rootDir, envName) {
     srcDir,
     deploymentId,
     spreadsheetId,
+    approvedWebappAccess,
     parseErrors,
   };
 }
@@ -222,10 +252,10 @@ function validateEnvironmentIsolation(stagingConfig, prodConfig, { targetEnv, ac
     errors.push(...prodConfig.parseErrors);
   }
 
-  for (const { key, label } of ISOLATION_FIELDS) {
+  for (const { key, label, normalize = (value) => value } of ISOLATION_FIELDS) {
     const stagingValue = stagingConfig[key];
     const prodValue = prodConfig[key];
-    if (stagingValue && prodValue && stagingValue === prodValue) {
+    if (stagingValue && prodValue && normalize(stagingValue) === normalize(prodValue)) {
       errors.push(
         `Environment isolation violation: Staging and Production ${label} must be distinct (both resolve to ${maskId(stagingValue)})`,
       );
@@ -233,6 +263,23 @@ function validateEnvironmentIsolation(stagingConfig, prodConfig, { targetEnv, ac
   }
 
   return errors;
+}
+
+/**
+ * Blocks any built manifest whose `webapp.access` is wider than the fail-closed `MYSELF`
+ * default unless the target environment's gitignored env file approves that exact level
+ * after the pre-deploy Security Review (ADR-0003).
+ */
+function validateWebappAccessApproval(webappAccess, config) {
+  const access = webappAccess || FAIL_CLOSED_WEBAPP_ACCESS;
+  if (access === FAIL_CLOSED_WEBAPP_ACCESS || access === config.approvedWebappAccess) {
+    return [];
+  }
+
+  const label = config.envName === 'prod' ? 'Production' : 'Staging';
+  return [
+    `Web App access ${JSON.stringify(access)} in backend/appsscript.json is not approved for ${label}: complete the pre-deploy Security Review (ADR-0003, docs/runbooks/deployment-and-operations.md), then set ${APPROVED_WEBAPP_ACCESS_KEY}=${access} in backend/${config.envFileName}`,
+  ];
 }
 
 export function parseVersionNumber(stdout) {
@@ -273,18 +320,69 @@ function runSpawn(command, args, cwd) {
   };
 }
 
+/**
+ * Node refuses to spawn Windows `.cmd` shims (`npm.cmd`, `npx.cmd`) without a shell, and a
+ * shell would re-parse user-supplied arguments such as `--description`. npm and clasp are
+ * therefore started through their JavaScript entrypoints with the current Node binary.
+ */
+export function resolveNpmInvocation(envVars = process.env, nodePath = process.execPath) {
+  const candidates = [
+    envVars?.npm_execpath,
+    join(dirname(nodePath), 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && /\.[cm]?js$/.test(candidate) && isRegularFile(candidate)) {
+      return { command: nodePath, prefixArgs: [candidate] };
+    }
+  }
+  return { command: 'npm', prefixArgs: [] };
+}
+
+/**
+ * Locates the installed `@google/clasp` CLI script, or `null` when it is not installed.
+ * Never downloads anything, matching the previous `npx --no-install` behaviour.
+ */
+export function resolveClaspEntrypoint(rootDir = DEFAULT_ROOT_DIR) {
+  for (const baseDir of [join(rootDir, 'backend'), rootDir, DEFAULT_ROOT_DIR]) {
+    const packageJsonPath = join(baseDir, 'node_modules', '@google', 'clasp', 'package.json');
+    if (!isRegularFile(packageJsonPath)) {
+      continue;
+    }
+    try {
+      const { bin } = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+      const relativeEntry = typeof bin === 'string' ? bin : bin?.clasp;
+      if (typeof relativeEntry === 'string') {
+        const entryPath = join(dirname(packageJsonPath), relativeEntry);
+        if (isRegularFile(entryPath)) {
+          return entryPath;
+        }
+      }
+    } catch {
+      // Unreadable package metadata: fall through to the next candidate
+    }
+  }
+  return null;
+}
+
 function defaultRunBuild(rootDir) {
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  return runSpawn(npmCmd, ['run', 'build'], rootDir);
+  const { command, prefixArgs } = resolveNpmInvocation();
+  return runSpawn(command, [...prefixArgs, 'run', 'build'], rootDir);
 }
 
 function defaultRunGit(args, rootDir) {
   return runSpawn('git', args, rootDir);
 }
 
-function defaultRunClasp(args, backendDir) {
-  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  return runSpawn(npxCmd, ['--no-install', 'clasp', ...args], backendDir);
+function defaultRunClasp(args, rootDir) {
+  const claspEntrypoint = resolveClaspEntrypoint(rootDir);
+  if (!claspEntrypoint) {
+    return {
+      ok: false,
+      stdout: '',
+      stderr: '@google/clasp is not installed; run "npm ci" from the repository root first',
+    };
+  }
+  return runSpawn(process.execPath, [claspEntrypoint, ...args], join(rootDir, 'backend'));
 }
 
 function runClaspStep({ runClasp, args, stepName, plannedCommands, targetSummary }) {
@@ -316,7 +414,7 @@ export async function runGasDeployGuard({
   envVars = process.env,
   runBuild = () => defaultRunBuild(rootDir),
   runGit = (args) => defaultRunGit(args, rootDir),
-  runClasp = (args) => defaultRunClasp(args, join(rootDir, 'backend')),
+  runClasp = (args) => defaultRunClasp(args, rootDir),
 } = {}) {
   const errors = [];
 
@@ -416,6 +514,11 @@ export async function runGasDeployGuard({
       errors: bundleResult.errors.map((err) => `GAS bundle verification failed: ${err}`),
       plannedCommands: [],
     };
+  }
+
+  const accessErrors = validateWebappAccessApproval(bundleResult.webappAccess, targetConfig);
+  if (accessErrors.length > 0) {
+    return { ok: false, errors: accessErrors, plannedCommands: [] };
   }
 
   const claspFlag = ['-P', targetConfig.claspFileName];

@@ -84,11 +84,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download built frontend artifact
+      - name: Download built frontend artifact into the dedicated E2E bundle folder
         uses: actions/download-artifact@v8
         with:
           name: frontend-dist
-          path: frontend/dist
+          path: frontend/dist-e2e
 
       - name: Resolve installed Playwright version
         id: playwright-version

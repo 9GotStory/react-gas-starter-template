@@ -9,9 +9,10 @@ import {
   MOCK_GAS_API_PATH,
   MOCK_HTML_ERROR_BODY,
 } from '../fixtures/items';
+import { E2E_BUNDLE_DIR } from './bundleDir';
 
 const WCAG_22_AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const FRONTEND_DIST_ASSETS_DIR = resolve(process.cwd(), 'frontend/dist/assets');
+const FRONTEND_DIST_ASSETS_DIR = resolve(process.cwd(), E2E_BUNDLE_DIR, 'assets');
 
 /**
  * Automated WCAG 2.2 AA scan via `@axe-core/playwright`.
@@ -59,6 +60,13 @@ test.describe('Starter Item UI (production bundle offline E2E)', () => {
   test('lists shared fixture items, creates a leading-zero item, and passes WCAG 2.2 AA Axe scan', async ({
     page,
   }) => {
+    const gasRequestMethods: string[] = [];
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === MOCK_GAS_API_PATH) {
+        gasRequestMethods.push(req.method().toUpperCase());
+      }
+    });
+
     await mountSharedMockGasRoutes(page);
     await page.goto('/');
 
@@ -83,6 +91,10 @@ test.describe('Starter Item UI (production bundle offline E2E)', () => {
     await expect(page.getByText(LEADING_ZERO_CREATE_FIXTURE.name, { exact: true })).toBeVisible();
     await expect(codeInput).toHaveValue('');
     await expect(nameInput).toHaveValue('');
+
+    // Item reads and writes travel exclusively as POST actions (ADR-0009)
+    expect(gasRequestMethods.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(gasRequestMethods)).toEqual(new Set(['POST']));
 
     await assertNoWcag22AaViolations(page);
   });
@@ -205,7 +217,7 @@ test.describe('Starter Item UI (production bundle offline E2E)', () => {
     }
 
     // Unintercepted request directly to `vite preview` must not return a mock GAS JSON envelope
-    const previewResponse = await request.get(`${MOCK_GAS_API_PATH}?action=listItems`);
+    const previewResponse = await request.get(`${MOCK_GAS_API_PATH}?action=ping`);
     const contentType = previewResponse.headers()['content-type'] ?? '';
     expect(contentType).not.toContain('application/json');
   });

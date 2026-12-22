@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -24,6 +24,7 @@ describe('App', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    onlineManager.setOnline(true);
   });
 
   it('announces loading status and renders empty state when GAS returns no items', async () => {
@@ -169,7 +170,7 @@ describe('App', () => {
   });
 
   it('announces server create errors in an accessible alert and preserves entered values', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValueOnce([]);
+    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
     vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
       new gasClient.GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
     );
@@ -187,5 +188,80 @@ describe('App', () => {
     expect(alert).toHaveTextContent(/code must not exceed 64 characters/i);
     expect(codeInput).toHaveValue('00123');
     expect(nameInput).toHaveValue('Widget');
+  });
+
+  it('shows a waiting status instead of a false empty state while the first load is paused offline', async () => {
+    onlineManager.setOnline(false);
+    const fetchItemsSpy = vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
+    renderApp();
+
+    expect(screen.getByRole('status')).toHaveTextContent(/waiting for a network connection/i);
+    expect(screen.queryByText(/no items found/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchItemsSpy).not.toHaveBeenCalled();
+
+    onlineManager.setOnline(true);
+
+    expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('refreshes the list after a failed create so a row GAS already wrote is not submitted twice', async () => {
+    const writtenItem: gasClient.ItemDto = {
+      id: 'item-9',
+      code: '00900',
+      name: 'Timed Out Widget',
+      createdAt: '2026-11-27T00:00:00.000Z',
+    };
+    const fetchItemsSpy = vi
+      .spyOn(gasClient, 'fetchItems')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([writtenItem]);
+    vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
+      new gasClient.GasApiError('TIMEOUT', 'GAS POST request timed out after 20000ms'),
+    );
+
+    renderApp();
+    expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/item code/i), { target: { value: '00900' } });
+    fireEvent.change(screen.getByLabelText(/item name/i), {
+      target: { value: 'Timed Out Widget' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/timed out/i);
+    expect(await screen.findByText('Timed Out Widget')).toBeInTheDocument();
+    expect(fetchItemsSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the loaded list visible and announces the failure when a refresh fails', async () => {
+    const existingItem: gasClient.ItemDto = {
+      id: 'item-1',
+      code: '0042',
+      name: 'Sample Widget',
+      createdAt: '2026-11-20T00:00:00.000Z',
+    };
+    vi.spyOn(gasClient, 'fetchItems')
+      .mockResolvedValueOnce([existingItem])
+      .mockRejectedValue(new gasClient.GasApiError('NETWORK_ERROR', 'Failed to fetch'));
+    vi.spyOn(gasClient, 'createItem').mockResolvedValueOnce({
+      id: 'item-2',
+      code: '0043',
+      name: 'Second Widget',
+      createdAt: '2026-11-27T00:00:00.000Z',
+    });
+
+    renderApp();
+    expect(await screen.findByText('Sample Widget')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/item code/i), { target: { value: '0043' } });
+    fireEvent.change(screen.getByLabelText(/item name/i), { target: { value: 'Second Widget' } });
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /failed to refresh items: failed to fetch/i,
+    );
+    expect(screen.getByText('Sample Widget')).toBeInTheDocument();
   });
 });

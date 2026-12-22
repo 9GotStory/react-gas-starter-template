@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runGasDeployGuard } from './gas-deploy.mjs';
+import { resolveClaspEntrypoint, resolveNpmInvocation, runGasDeployGuard } from './gas-deploy.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const scriptPath = resolve(scriptDir, 'gas-deploy.mjs');
@@ -221,6 +221,104 @@ describe('runGasDeployGuard — Slice 1: Staging build, bundle verification & cl
     ]);
   });
 
+  it.each([
+    { failingStep: 'push', expectedCalls: ['push'] },
+    { failingStep: 'create-version', expectedCalls: ['push', 'create-version'] },
+    {
+      failingStep: 'update-deployment',
+      expectedCalls: ['push', 'create-version', 'update-deployment'],
+    },
+  ])(
+    'stops the deploy sequence and reports the failure when clasp $failingStep fails',
+    async ({ failingStep, expectedCalls }) => {
+      const rootDir = createWorkspaceFixture();
+      const claspSteps = [];
+      const stepOf = (args) =>
+        ['push', 'create-version', 'update-deployment'].find((step) => args.includes(step));
+
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'staging',
+        action: 'deploy',
+        version: 'v1.0.0-rc.1',
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runGit: () => ({ ok: true, stdout: 'abc1234\n', stderr: '' }),
+        runClasp: (args) => {
+          const step = stepOf(args);
+          claspSteps.push(step);
+          if (step === failingStep) {
+            return { ok: false, stdout: '', stderr: `simulated ${step} outage` };
+          }
+          if (step === 'create-version') {
+            return { ok: true, stdout: JSON.stringify({ versionNumber: 7 }), stderr: '' };
+          }
+          return { ok: true, stdout: 'ok', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.errors.join('\n')).toContain(
+        `clasp ${failingStep} failed: simulated ${failingStep} outage`,
+      );
+      expect(claspSteps).toEqual(expectedCalls);
+    },
+  );
+
+  it('never updates the deployment when clasp create-version output has no version number', async () => {
+    const rootDir = createWorkspaceFixture();
+    const claspSteps = [];
+
+    const result = await runGasDeployGuard({
+      rootDir,
+      env: 'staging',
+      action: 'deploy',
+      version: 'v1.0.0-rc.1',
+      runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+      runGit: () => ({ ok: true, stdout: 'abc1234\n', stderr: '' }),
+      runClasp: (args) => {
+        claspSteps.push(args.find((arg) => !arg.startsWith('-') && !arg.endsWith('.json')));
+        return { ok: true, stdout: 'unexpected clasp output', stderr: '' };
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toMatch(/could not parse GAS versionNumber/i);
+    expect(claspSteps).toEqual(['push', 'create-version']);
+  });
+
+  it('ignores inline comments and quotes in env files so IDs reach clasp exactly as written', async () => {
+    const rootDir = createWorkspaceFixture({
+      stagingEnv:
+        'GAS_DEPLOYMENT_ID=AKfycbStagingDeploy001 # staging web app\nSPREADSHEET_ID="sheet-staging-001" # staging data\n',
+    });
+    const claspCalls = [];
+
+    const result = await runGasDeployGuard({
+      rootDir,
+      env: 'staging',
+      action: 'deploy',
+      version: 'v1.0.0-rc.1',
+      runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+      runGit: () => ({ ok: true, stdout: 'abc1234\n', stderr: '' }),
+      runClasp: (args) => {
+        claspCalls.push(args);
+        return { ok: true, stdout: JSON.stringify({ versionNumber: 3 }), stderr: '' };
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(claspCalls[2]).toEqual([
+      '-P',
+      '.clasp.staging.json',
+      'update-deployment',
+      'AKfycbStagingDeploy001',
+      '-V',
+      '3',
+      '-d',
+      'v1.0.0-rc.1 (abc1234)',
+    ]);
+  });
+
   it('rejects missing or placeholder staging config and invalid srcDir', async () => {
     const placeholderRoot = createWorkspaceFixture({
       stagingClasp: { scriptId: 'YOUR_APPS_SCRIPT_ID', srcDir: 'src' },
@@ -327,6 +425,52 @@ describe('runGasDeployGuard — Slice 2: Staging vs Production isolation', () =>
     expect(joined).not.toContain(secretSheetId);
     expect(claspCalls).toEqual([]);
   });
+
+  it.each([
+    {
+      name: 'an inline comment',
+      stagingValue: '1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210 # staging',
+      prodValue: '1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210',
+    },
+    {
+      name: 'quotes followed by a comment',
+      stagingValue: '"1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210" # staging',
+      prodValue: "'1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210'",
+    },
+    {
+      name: 'a full Google Sheets URL',
+      stagingValue:
+        'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210/edit#gid=0',
+      prodValue: '1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210',
+    },
+  ])(
+    'still rejects the same SPREADSHEET_ID when one environment writes it with $name',
+    async ({ stagingValue, prodValue }) => {
+      const rootDir = createWorkspaceFixture({
+        stagingClasp: { scriptId: 'script-staging-001', srcDir: 'dist' },
+        prodClasp: { scriptId: 'script-prod-001', srcDir: 'dist' },
+        stagingEnv: `GAS_DEPLOYMENT_ID=deploy-staging-001\nSPREADSHEET_ID=${stagingValue}\n`,
+        prodEnv: `GAS_DEPLOYMENT_ID=deploy-prod-001\nSPREADSHEET_ID=${prodValue}\n`,
+      });
+      const claspCalls = [];
+
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'staging',
+        action: 'deploy',
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runClasp: (args) => {
+          claspCalls.push(args);
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.errors.join('\n')).toMatch(/SPREADSHEET_ID must be distinct/);
+      expect(result.errors.join('\n')).not.toContain('1AbCdEfGhIjKlMnOpQrStUvWxYz9876543210');
+      expect(claspCalls).toEqual([]);
+    },
+  );
 
   it('rejects Production deployment when Staging config is missing so isolation cannot be bypassed', async () => {
     const rootDir = createWorkspaceFixture({
@@ -513,6 +657,109 @@ describe('runGasDeployGuard — Slice 3: Production safety gates', () => {
   });
 });
 
+const PUBLIC_MANIFEST = VALID_MANIFEST.replace('"MYSELF"', '"ANYONE_ANONYMOUS"');
+
+describe('runGasDeployGuard — Slice 5: Web App access approval (ADR-0003)', () => {
+  it('refuses to push or deploy a manifest opened beyond MYSELF until that environment approves it', async () => {
+    const rootDir = createWorkspaceFixture({
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    for (const action of ['push', 'deploy']) {
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'staging',
+        action,
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runClasp: (args) => {
+          claspCalls.push(args);
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      const joined = result.errors.join('\n');
+      expect(joined).toMatch(/ANYONE_ANONYMOUS/);
+      expect(joined).toMatch(/Security Review/i);
+      expect(joined).toMatch(/GAS_APPROVED_WEBAPP_ACCESS/);
+      expect(joined).toMatch(/\.env\.staging/);
+    }
+
+    expect(claspCalls).toEqual([]);
+  });
+
+  it('deploys an opened manifest once the target environment approves that exact access level', async () => {
+    const rootDir = createWorkspaceFixture({
+      stagingEnv:
+        'GAS_DEPLOYMENT_ID=AKfycbStagingDeploy001\nSPREADSHEET_ID=sheet-staging-001\nGAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS\n',
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    const result = await runGasDeployGuard({
+      rootDir,
+      env: 'staging',
+      action: 'deploy',
+      version: 'v1.0.0-rc.1',
+      runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+      runGit: () => ({ ok: true, stdout: 'abc1234\n', stderr: '' }),
+      runClasp: (args) => {
+        claspCalls.push(args);
+        if (args.includes('create-version')) {
+          return { ok: true, stdout: JSON.stringify({ versionNumber: 3 }), stderr: '' };
+        }
+        return { ok: true, stdout: 'ok', stderr: '' };
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(
+      claspCalls.map((args) => args.find((arg) => !arg.startsWith('-') && !arg.startsWith('.'))),
+    ).toEqual(['push', 'create-version', 'update-deployment']);
+  });
+
+  it('never lets a Staging approval or a different approved level open Production, even on --dry-run', async () => {
+    const stagingApprovedOnly = createWorkspaceFixture({
+      ...VALID_DUAL_ENV_OPTIONS,
+      stagingEnv: `${VALID_DUAL_ENV_OPTIONS.stagingEnv}GAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS\n`,
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const narrowerProdApproval = createWorkspaceFixture({
+      ...VALID_DUAL_ENV_OPTIONS,
+      prodEnv: `${VALID_DUAL_ENV_OPTIONS.prodEnv}GAS_APPROVED_WEBAPP_ACCESS=ANYONE\n`,
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    for (const rootDir of [stagingApprovedOnly, narrowerProdApproval]) {
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'prod',
+        action: 'deploy',
+        version: 'v1.0.0',
+        confirm: 'DEPLOY PROD v1.0.0',
+        dryRun: true,
+        envVars: {},
+        runGit: () => ({ ok: true, stdout: '', stderr: '' }),
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runClasp: (args) => {
+          claspCalls.push(args);
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      const joined = result.errors.join('\n');
+      expect(joined).toMatch(/ANYONE_ANONYMOUS/);
+      expect(joined).toMatch(/Production/);
+      expect(joined).toMatch(/\.env\.prod/);
+    }
+
+    expect(claspCalls).toEqual([]);
+  });
+});
+
 describe('runGasDeployGuard — Slice 4: Dry-run, CLI seam & gitignore verification', () => {
   it('supports --dry-run by running all checks, build, and bundle verification without invoking clasp', async () => {
     const rootDir = createWorkspaceFixture(VALID_DUAL_ENV_OPTIONS);
@@ -639,5 +886,46 @@ describe('runGasDeployGuard — Slice 4: Dry-run, CLI seam & gitignore verificat
       });
       expect(res.status, `Expected ${filePath} NOT to be gitignored`).toBe(1);
     }
+  });
+});
+
+describe('default npm and clasp process resolution (no Windows .cmd shims, no shell)', () => {
+  it('starts npm through its JavaScript entrypoint with the current Node binary when npm provides one', () => {
+    const npmCli = join(mkdtempSync(join(tmpdir(), 'gas-deploy-npm-')), 'npm-cli.js');
+    tempDirs.push(dirname(npmCli));
+    writeFileSync(npmCli, '// fixture\n', 'utf8');
+
+    expect(resolveNpmInvocation({ npm_execpath: npmCli }, '/opt/node/bin/node')).toEqual({
+      command: '/opt/node/bin/node',
+      prefixArgs: [npmCli],
+    });
+  });
+
+  it('never resolves npm to a .cmd shim and ignores a non-JavaScript or missing npm_execpath', () => {
+    for (const npmExecpath of [undefined, '', 'C:\\nodejs\\npm.cmd', '/missing/npm-cli.js']) {
+      const invocation = resolveNpmInvocation({ npm_execpath: npmExecpath }, '/nonexistent/node');
+      expect(invocation).toEqual({ command: 'npm', prefixArgs: [] });
+    }
+  });
+
+  it('resolves the installed @google/clasp CLI script instead of an npx shim', () => {
+    const entrypoint = resolveClaspEntrypoint(repoRoot);
+
+    expect(entrypoint).toMatch(/@google[\\/]clasp[\\/].+\.js$/);
+    expect(existsSync(entrypoint)).toBe(true);
+  });
+
+  it("falls back to the repository's own clasp when a local install is broken, never downloading one", () => {
+    const emptyRoot = mkdtempSync(join(tmpdir(), 'gas-deploy-noclasp-'));
+    tempDirs.push(emptyRoot);
+    mkdirSync(join(emptyRoot, 'node_modules', '@google', 'clasp'), { recursive: true });
+    writeFileSync(
+      join(emptyRoot, 'node_modules', '@google', 'clasp', 'package.json'),
+      JSON.stringify({ bin: { clasp: 'build/missing.js' } }),
+      'utf8',
+    );
+
+    // A broken local install falls back to the repository's own clasp, never to a download
+    expect(resolveClaspEntrypoint(emptyRoot)).toBe(resolveClaspEntrypoint(repoRoot));
   });
 });
