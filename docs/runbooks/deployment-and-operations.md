@@ -58,7 +58,7 @@ Perform once per downstream project after `npm ci && npm run verify` passes:
 
 ---
 
-## 3. Pre-Deploy Security Review Gate (ADR-0003)
+## 3. Pre-Deploy Security Review Gate (ADR-0003, ADR-0009)
 
 `backend/appsscript.json` defaults to **fail-closed** (`executeAs: "USER_DEPLOYING"`, `access: "MYSELF"`) with explicit least-privilege `oauthScopes` (`https://www.googleapis.com/auth/spreadsheets`).
 
@@ -67,9 +67,13 @@ Before **any** deployment that changes `webapp.access` to `"ANYONE_ANONYMOUS"` (
 - [ ] **Mandatory Security Review completed** and documented in the PR/issue before deploying.
 - [ ] **Server-side token verification implemented** for every non-public read or write: verify cryptographic signature, issuer (`iss`), audience (`aud`), and expiration (`exp`), then enforce action/role authorization before touching Sheets.
 - [ ] **Safe token transport:** send tokens strictly in the `POST` body (never in URL query parameters, never as static `VITE_*` frontend secrets, and never in custom `Authorization` headers that trigger unsupported GAS CORS preflight requests).
+- [ ] **`Authenticated Reads` are `doPost` read actions (ADR-0009):** every read of non-public data is a `POST` action, and none of that data is also reachable through `doGet`. Anything still served by `doGet` is a `Public Read` that is safe for anyone who can reach the Web App.
+- [ ] **Token position and verification order:** the token is a top-level `token` field of the `POST` body beside `action` and `payload` (never inside `payload`), and it is verified together with action/role authorization after body-size, JSON, and action-whitelist validation and before the Spreadsheet is opened.
+- [ ] **Auth failure envelopes:** a missing, invalid, or expired token returns `UNAUTHENTICATED`; a valid token without permission for the action returns `FORBIDDEN`. Add both codes to the backend and frontend canonical error-code lists together so the contract test keeps them aligned.
+- [ ] **Frontend token hygiene:** the token never appears in a TanStack Query `queryKey`, a URL, a `VITE_*` variable, or a log, and the whole query cache is cleared on sign-out or user switch (`staleTime` is 5 minutes).
 - [ ] **Least-privilege scopes:** confirm `backend/appsscript.json` requests only the minimum `oauthScopes` needed.
 - [ ] **Server-side idempotency (transactional downstream projects):** for transactional, financial, inventory, or non-duplicable writes, confirm a caller-supplied `requestId` is verified inside `LockService.getScriptLock()` against a durable Google Sheet key (never `CacheService` alone; see `CODING_STANDARDS.md` `[SEC-5]`).
-- [ ] **Real-browser verification (Staging):** verify in a real browser (Playwright CLI/MCP) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`).
+- [ ] **Real-browser verification (Staging):** verify in a real browser (Playwright CLI/MCP) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`). The credential-free `Public Read` `/exec?action=ping` returns `{ "ok": true, "data": { "status": "ok" } }` and is the safe first probe; then verify one `POST` read action with a real token.
 
 ---
 

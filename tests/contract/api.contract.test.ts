@@ -10,18 +10,25 @@ import {
   createItem,
   fetchItems,
   GasApiError,
+  pingGas,
   SERVER_ERROR_CODES,
 } from '../../frontend/src/api/gasClient';
 
 const ABSOLUTE_GAS_URL = 'https://script.google.com/macros/s/contract-test/exec';
 const RELATIVE_GAS_URL = '/api/gas';
 
+interface RecordedGasRequest {
+  method: string;
+  search: string;
+}
+
 /**
  * Thin in-memory `fetch` adapter bridging frontend `gasClient` directly to
  * backend `doGet` and `doPost` handlers so DTOs, payload serialization,
  * envelopes, and canonical error codes are verified end-to-end across workspaces (ADR-0001).
+ * Records each request's method and query string so transport rules (ADR-0009) are assertable.
  */
-function createInMemoryGasFetch(): typeof fetch {
+function createInMemoryGasFetch(requests: RecordedGasRequest[]): typeof fetch {
   return async (input, init) => {
     if (init?.signal?.aborted) {
       throw new DOMException('The operation was aborted.', 'AbortError');
@@ -31,6 +38,7 @@ function createInMemoryGasFetch(): typeof fetch {
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const parsedUrl = new URL(rawUrl, 'https://contract.local');
     const method = (init?.method ?? 'GET').toUpperCase();
+    requests.push({ method, search: parsedUrl.search });
 
     let output: GoogleAppsScript.Content.TextOutput;
     if (method === 'GET') {
@@ -56,11 +64,13 @@ function createInMemoryGasFetch(): typeof fetch {
 
 describe('Cross-workspace API contract (frontend gasClient <-> backend doGet/doPost)', () => {
   let harness: MockGasHarness;
+  let requests: RecordedGasRequest[];
 
   beforeEach(() => {
     harness = createMockGasHarness();
     harness.setProperty('SPREADSHEET_ID', 'contract-sheet-id');
-    vi.stubGlobal('fetch', createInMemoryGasFetch());
+    requests = [];
+    vi.stubGlobal('fetch', createInMemoryGasFetch(requests));
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -99,6 +109,50 @@ describe('Cross-workspace API contract (frontend gasClient <-> backend doGet/doP
 
     const listed = await fetchItems({ apiUrl: RELATIVE_GAS_URL });
     expect(listed).toEqual([created, second]);
+  });
+
+  it('reads and writes Items exclusively through POST with nothing in the URL query string (ADR-0009)', async () => {
+    await fetchItems({ apiUrl: ABSOLUTE_GAS_URL });
+    await createItem({ code: '00123', name: 'Widget' }, { apiUrl: RELATIVE_GAS_URL });
+    await fetchItems({ apiUrl: RELATIVE_GAS_URL });
+
+    expect(requests).toEqual([
+      { method: 'POST', search: '' },
+      { method: 'POST', search: '' },
+      { method: 'POST', search: '' },
+    ]);
+  });
+
+  it('serves the doGet Public Read ping without configuration and never exposes Items over GET', async () => {
+    harness.setProperty('SPREADSHEET_ID', null);
+    await expect(pingGas({ apiUrl: ABSOLUTE_GAS_URL })).resolves.toEqual({ status: 'ok' });
+    await expect(pingGas({ apiUrl: RELATIVE_GAS_URL })).resolves.toEqual({ status: 'ok' });
+    expect(requests).toEqual([
+      { method: 'GET', search: '?action=ping' },
+      { method: 'GET', search: '?action=ping' },
+    ]);
+
+    harness.setProperty('SPREADSHEET_ID', 'contract-sheet-id');
+    harness.seedSheet('Items', [
+      ['id', 'code', 'name', 'createdAt'],
+      ['seed-1', '00042', 'Seeded Widget', '2026-11-20T08:30:00.000Z'],
+    ]);
+    const getListItems = await fetch(`${ABSOLUTE_GAS_URL}?action=listItems`);
+    expect(await getListItems.json()).toEqual({
+      ok: false,
+      error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
+    });
+    expect(harness.operations).toEqual([]);
+  });
+
+  it('keeps fetchItems lock-free so reads succeed while ScriptLock is contended', async () => {
+    const created = await createItem(
+      { code: '00123', name: 'Written Before Contention' },
+      { apiUrl: ABSOLUTE_GAS_URL },
+    );
+    harness.setLockAvailable(false);
+
+    await expect(fetchItems({ apiUrl: ABSOLUTE_GAS_URL })).resolves.toEqual([created]);
   });
 
   it('reads existing Date cells normalized to ISO-8601 strings and ignores blank rows', async () => {
