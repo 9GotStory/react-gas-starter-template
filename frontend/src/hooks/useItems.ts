@@ -15,7 +15,9 @@ export function useCreateItem() {
 
   return useMutation({
     mutationFn: (input: CreateItemInput) => createItem(input),
-    onSuccess: () => {
+    // Refresh after failures too: a create that timed out may still have been written by GAS,
+    // and showing that row is what stops the user from submitting it a second time.
+    onSettled: () => {
       void client.invalidateQueries({ queryKey: ITEMS_QUERY_KEY });
     },
   });

@@ -2,7 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useCreateItem, useItems } from './hooks/useItems';
 
 export function App() {
-  const { data: items, isLoading, isError, error } = useItems();
+  const { data: items, isPending, fetchStatus, isError, error } = useItems();
+  // A first load that cannot start (browser offline) is pending but not fetching: it is neither
+  // "loading" nor "empty", so it gets its own status instead of a false "No items found."
+  const isWaitingForNetwork = isPending && fetchStatus === 'paused';
+  const isLoading = isPending && !isWaitingForNetwork;
   const createItemMutation = useCreateItem();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -135,20 +139,24 @@ export function App() {
             </p>
           )}
 
+          {isWaitingForNetwork && (
+            <p role="status" aria-live="polite" className="text-sm text-slate-700">
+              Waiting for a network connection to load items...
+            </p>
+          )}
+
           {isError && (
             <div
               role="alert"
-              className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
             >
-              Failed to load items: {error.message}
+              {items ? 'Failed to refresh items' : 'Failed to load items'}: {error.message}
             </div>
           )}
 
-          {!isLoading && !isError && (!items || items.length === 0) && (
-            <p className="text-sm text-slate-700">No items found.</p>
-          )}
+          {items?.length === 0 && <p className="text-sm text-slate-700">No items found.</p>}
 
-          {!isLoading && !isError && items && items.length > 0 && (
+          {items && items.length > 0 && (
             <ul className="divide-y divide-slate-200">
               {items.map((item) => (
                 <li
