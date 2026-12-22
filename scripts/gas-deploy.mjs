@@ -36,6 +36,10 @@ const VALUE_FLAGS = {
   '--root': 'rootDir',
 };
 
+// Fail-closed Web App access level (ADR-0003). Any wider level must be approved per environment.
+const FAIL_CLOSED_WEBAPP_ACCESS = 'MYSELF';
+const APPROVED_WEBAPP_ACCESS_KEY = 'GAS_APPROVED_WEBAPP_ACCESS';
+
 const PLACEHOLDER_RE =
   /^(?:YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|CHANGEME|<[^>]+>|TODO_[A-Z0-9_]+|EXAMPLE_[A-Z0-9_]+)$/i;
 
@@ -145,6 +149,7 @@ function loadEnvironmentConfig(rootDir, envName) {
 
   const deploymentId = (envFile.vars.GAS_DEPLOYMENT_ID ?? '').trim();
   const spreadsheetId = (envFile.vars.SPREADSHEET_ID ?? '').trim();
+  const approvedWebappAccess = (envFile.vars[APPROVED_WEBAPP_ACCESS_KEY] ?? '').trim();
 
   return {
     envName,
@@ -156,6 +161,7 @@ function loadEnvironmentConfig(rootDir, envName) {
     srcDir,
     deploymentId,
     spreadsheetId,
+    approvedWebappAccess,
     parseErrors,
   };
 }
@@ -233,6 +239,23 @@ function validateEnvironmentIsolation(stagingConfig, prodConfig, { targetEnv, ac
   }
 
   return errors;
+}
+
+/**
+ * Blocks any built manifest whose `webapp.access` is wider than the fail-closed `MYSELF`
+ * default unless the target environment's gitignored env file approves that exact level
+ * after the pre-deploy Security Review (ADR-0003).
+ */
+function validateWebappAccessApproval(webappAccess, config) {
+  const access = webappAccess || FAIL_CLOSED_WEBAPP_ACCESS;
+  if (access === FAIL_CLOSED_WEBAPP_ACCESS || access === config.approvedWebappAccess) {
+    return [];
+  }
+
+  const label = config.envName === 'prod' ? 'Production' : 'Staging';
+  return [
+    `Web App access ${JSON.stringify(access)} in backend/appsscript.json is not approved for ${label}: complete the pre-deploy Security Review (ADR-0003, docs/runbooks/deployment-and-operations.md), then set ${APPROVED_WEBAPP_ACCESS_KEY}=${access} in backend/${config.envFileName}`,
+  ];
 }
 
 export function parseVersionNumber(stdout) {
@@ -416,6 +439,11 @@ export async function runGasDeployGuard({
       errors: bundleResult.errors.map((err) => `GAS bundle verification failed: ${err}`),
       plannedCommands: [],
     };
+  }
+
+  const accessErrors = validateWebappAccessApproval(bundleResult.webappAccess, targetConfig);
+  if (accessErrors.length > 0) {
+    return { ok: false, errors: accessErrors, plannedCommands: [] };
   }
 
   const claspFlag = ['-P', targetConfig.claspFileName];

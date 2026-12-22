@@ -513,6 +513,109 @@ describe('runGasDeployGuard — Slice 3: Production safety gates', () => {
   });
 });
 
+const PUBLIC_MANIFEST = VALID_MANIFEST.replace('"MYSELF"', '"ANYONE_ANONYMOUS"');
+
+describe('runGasDeployGuard — Slice 5: Web App access approval (ADR-0003)', () => {
+  it('refuses to push or deploy a manifest opened beyond MYSELF until that environment approves it', async () => {
+    const rootDir = createWorkspaceFixture({
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    for (const action of ['push', 'deploy']) {
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'staging',
+        action,
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runClasp: (args) => {
+          claspCalls.push(args);
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      const joined = result.errors.join('\n');
+      expect(joined).toMatch(/ANYONE_ANONYMOUS/);
+      expect(joined).toMatch(/Security Review/i);
+      expect(joined).toMatch(/GAS_APPROVED_WEBAPP_ACCESS/);
+      expect(joined).toMatch(/\.env\.staging/);
+    }
+
+    expect(claspCalls).toEqual([]);
+  });
+
+  it('deploys an opened manifest once the target environment approves that exact access level', async () => {
+    const rootDir = createWorkspaceFixture({
+      stagingEnv:
+        'GAS_DEPLOYMENT_ID=AKfycbStagingDeploy001\nSPREADSHEET_ID=sheet-staging-001\nGAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS\n',
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    const result = await runGasDeployGuard({
+      rootDir,
+      env: 'staging',
+      action: 'deploy',
+      version: 'v1.0.0-rc.1',
+      runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+      runGit: () => ({ ok: true, stdout: 'abc1234\n', stderr: '' }),
+      runClasp: (args) => {
+        claspCalls.push(args);
+        if (args.includes('create-version')) {
+          return { ok: true, stdout: JSON.stringify({ versionNumber: 3 }), stderr: '' };
+        }
+        return { ok: true, stdout: 'ok', stderr: '' };
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(
+      claspCalls.map((args) => args.find((arg) => !arg.startsWith('-') && !arg.startsWith('.'))),
+    ).toEqual(['push', 'create-version', 'update-deployment']);
+  });
+
+  it('never lets a Staging approval or a different approved level open Production, even on --dry-run', async () => {
+    const stagingApprovedOnly = createWorkspaceFixture({
+      ...VALID_DUAL_ENV_OPTIONS,
+      stagingEnv: `${VALID_DUAL_ENV_OPTIONS.stagingEnv}GAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS\n`,
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const narrowerProdApproval = createWorkspaceFixture({
+      ...VALID_DUAL_ENV_OPTIONS,
+      prodEnv: `${VALID_DUAL_ENV_OPTIONS.prodEnv}GAS_APPROVED_WEBAPP_ACCESS=ANYONE\n`,
+      distFiles: { 'Code.js': VALID_CODE, 'appsscript.json': PUBLIC_MANIFEST },
+    });
+    const claspCalls = [];
+
+    for (const rootDir of [stagingApprovedOnly, narrowerProdApproval]) {
+      const result = await runGasDeployGuard({
+        rootDir,
+        env: 'prod',
+        action: 'deploy',
+        version: 'v1.0.0',
+        confirm: 'DEPLOY PROD v1.0.0',
+        dryRun: true,
+        envVars: {},
+        runGit: () => ({ ok: true, stdout: '', stderr: '' }),
+        runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+        runClasp: (args) => {
+          claspCalls.push(args);
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      expect(result.ok).toBe(false);
+      const joined = result.errors.join('\n');
+      expect(joined).toMatch(/ANYONE_ANONYMOUS/);
+      expect(joined).toMatch(/Production/);
+      expect(joined).toMatch(/\.env\.prod/);
+    }
+
+    expect(claspCalls).toEqual([]);
+  });
+});
+
 describe('runGasDeployGuard — Slice 4: Dry-run, CLI seam & gitignore verification', () => {
   it('supports --dry-run by running all checks, build, and bundle verification without invoking clasp', async () => {
     const rootDir = createWorkspaceFixture(VALID_DUAL_ENV_OPTIONS);
