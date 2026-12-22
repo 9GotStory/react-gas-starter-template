@@ -2,7 +2,6 @@ node_modules/
 dist/
 dist-e2e/
 .scratch/
-.agents/
 .impeccable/
 playwright-report/
 test-results/

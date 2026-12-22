@@ -4,6 +4,7 @@ import {
   BACKEND_ERROR_CODES,
   MAX_ITEM_CODE_LENGTH,
   MAX_ITEM_NAME_LENGTH,
+  MAX_REQUEST_BODY_LENGTH,
 } from '../../backend/src/sheetsLogic';
 import { createMockGasHarness, type MockGasHarness } from '../../backend/test/mockGasHarness';
 import {
@@ -13,6 +14,7 @@ import {
   pingGas,
   SERVER_ERROR_CODES,
 } from '../../frontend/src/api/gasClient';
+import { createMockGasController, MOCK_GAS_LIMITS } from '../fixtures/items';
 
 const ABSOLUTE_GAS_URL = 'https://script.google.com/macros/s/contract-test/exec';
 const RELATIVE_GAS_URL = '/api/gas';
@@ -215,6 +217,35 @@ describe('Cross-workspace API contract (frontend gasClient <-> backend doGet/doP
       name: 'GasApiError',
       code: 'VALIDATION_ERROR',
       message: `name must not exceed ${MAX_ITEM_NAME_LENGTH} characters`,
+    });
+  });
+
+  it('keeps the offline mock on the same size limits as the backend, including the request body cap', () => {
+    expect(MOCK_GAS_LIMITS).toEqual({
+      maxItemCodeLength: MAX_ITEM_CODE_LENGTH,
+      maxItemNameLength: MAX_ITEM_NAME_LENGTH,
+      maxRequestBodyLength: MAX_REQUEST_BODY_LENGTH,
+    });
+
+    const atLimit = JSON.stringify({ action: 'listItems' }).padEnd(MAX_REQUEST_BODY_LENGTH, ' ');
+    const overLimit = `${atLimit} `;
+    const mock = createMockGasController();
+    const backendReply = (body: string) =>
+      JSON.parse(
+        doPost({
+          postData: { contents: body },
+        } as GoogleAppsScript.Events.DoPost).getContent(),
+      ) as { ok: boolean };
+
+    expect(JSON.parse(mock.handlePost(atLimit).body)).toMatchObject({ ok: true });
+    expect(backendReply(atLimit)).toMatchObject({ ok: true });
+    expect(JSON.parse(mock.handlePost(overLimit).body)).toEqual(backendReply(overLimit));
+    expect(backendReply(overLimit)).toEqual({
+      ok: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: `Request payload must not exceed ${MAX_REQUEST_BODY_LENGTH} characters`,
+      },
     });
   });
 

@@ -36,7 +36,7 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
 
 - **Core Automated E2E + Accessibility (`npm run test:e2e`, ADR-0004):** Always runs inside `npm run verify` using `@playwright/test` and `@axe-core/playwright` offline against `vite preview` of the dedicated mock-API bundle `frontend/dist-e2e/` (never the deployable `frontend/dist/`) with `page.route()` and `tests/fixtures/items.ts`. Automated Axe scans are a minimum WCAG 2.2 AA gate only and never replace manual keyboard, focus, and semantic checks.
 - **Interactive Browser QA in the `Base Template` (Offline):** Run host-level `playwright-cli` against `npm run dev` (served by the dev-only offline mock API `frontend/dev/mockGasMiddleware.ts` at `/api/gas`). Never create a GAS project, bind Google Sheets, run `clasp push`/`deploy`, or request Google credentials during `Base Template` work.
-- **Live GAS Browser Verification (`Connected Project` Only):** Once a downstream `Connected Project` is connected to a live Google Apps Script Web App deployment, verify real browser requests via `playwright-cli`—confirming CORS behavior, the HTTP `302` redirect to `script.googleusercontent.com`, and JSON body parsing (rather than an HTML login/error page)—before concluding live GAS integration works.
+- **Live GAS Browser Verification (`Connected Project` Only):** Once a `Connected Project` is connected to a live Google Apps Script Web App deployment, verify real browser requests via `playwright-cli`—confirming CORS behavior, the HTTP `302` redirect to `script.googleusercontent.com`, and JSON body parsing (rather than an HTML login/error page)—before concluding live GAS integration works.
 
 ## 3. Cross-Cutting Guardrails
 
@@ -52,7 +52,7 @@ Frontend design rigor is **decoupled from task type**. Choose **None / Tier 1 / 
 ## 4. Downstream Artifact Policy (`DESIGN.md`, `PRODUCT.md`, `.impeccable/`)
 
 - **No placeholders in the Base Template:** This `Base Template` intentionally ships **without** `PRODUCT.md` or `DESIGN.md`, preventing AI tools from mistaking starter boilerplate for confirmed product truth or an incumbent design system.
-- **Project-level `DESIGN.md`:** Once a downstream `Connected Project` commits to deliberate UI design, create and commit a project-level `DESIGN.md` following the Open `DESIGN.md` Spec. Honor an existing `DESIGN.md` whenever present; never silently overwrite an existing design system or invent tokens without user confirmation.
+- **Project-level `DESIGN.md`:** Once a `Connected Project` commits to deliberate UI design, create and commit a project-level `DESIGN.md` following the Open `DESIGN.md` Spec. Honor an existing `DESIGN.md` whenever present; never silently overwrite an existing design system or invent tokens without user confirmation.
 - **Optional `PRODUCT.md`:** Treat `PRODUCT.md` as optional. Prefer existing repository documentation (`README.md`, `GLOSSARY.md`, `docs/adr/`, issues) first. **Never fabricate product or design context by guessing.**
 - **`.impeccable/` runtime artifacts:** The entire `.impeccable/` directory is ignored by default across root, frontend, and backend via Git (`.gitignore`), Prettier (`.prettierignore`), and ESLint configurations (`frontend/eslint.config.js`, `backend/eslint.config.js`, `scripts/eslint.config.mjs`). Enabling Impeccable Live Mode or committing any shared `.impeccable/` configuration requires explicit project-level approval.
 

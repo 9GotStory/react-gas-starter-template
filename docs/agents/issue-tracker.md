@@ -1,6 +1,6 @@
 # Issue tracker: GitHub (with Local Markdown Offline Fallback)
 
-Issues and specs for this repository default to GitHub Issues managed through the `gh` CLI. The target repository is inferred dynamically from `git remote -v` rather than hardcoded, so every downstream `Connected Project` created from this `Base Template` targets its own repository.
+Issues and specs for this repository default to GitHub Issues managed through the `gh` CLI. The target repository is inferred dynamically from `git remote -v` rather than hardcoded, so every `Connected Project` created from this `Base Template` targets its own repository.
 
 ## Target Repository Safety Rules
 
