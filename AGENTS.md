@@ -42,16 +42,16 @@ npm run verify
 `npm run verify` runs 100% offline with zero GAS credentials or external network calls:
 
 1. `npm run check` — `typecheck`, `lint`, `format:check`, and `test` (frontend, backend, `test:contract`, `test:tooling`).
-2. `npm run build` — production `frontend/dist/` and `backend/dist/` bundles.
+2. `npm run build` — production `frontend/dist/` and `backend/dist/` bundles (warns when `VITE_GAS_API_URL` is unset; expected only in the unconnected `Base Template`).
 3. `npm run verify:gas-bundle` — offline check of `backend/dist/` files, global `doGet`/`doPost` entrypoints, valid manifest JSON, and size budget.
-4. `npm run test:e2e` — `@playwright/test` + `@axe-core/playwright` WCAG 2.2 AA scans against `vite preview` using `page.route()` and `tests/fixtures/items.ts` (first-time browser install: `npx playwright install chromium`; set `PLAYWRIGHT_SKIP_BUILD=1` to reuse prebuilt `frontend/dist/`; Axe alone is a minimum gate, not full WCAG 2.2 AA compliance).
+4. `npm run test:e2e` — `@playwright/test` + `@axe-core/playwright` WCAG 2.2 AA scans against `vite preview` using `page.route()` and `tests/fixtures/items.ts`, built into a dedicated mock-API bundle `frontend/dist-e2e/` so the deployable `frontend/dist/` is never overwritten (first-time browser install: `npx playwright install chromium`; set `PLAYWRIGHT_SKIP_BUILD=1` to reuse a prebuilt `frontend/dist-e2e/`; Axe alone is a minimum gate, not full WCAG 2.2 AA compliance).
 
 Useful targeted commands:
 
 - **Single test:** `npm --workspace=frontend run test -- path/to/file.test.ts` (or `--workspace=backend`, `npm run test:contract`, `npm run test:tooling`)
 - **Offline dev mock API:** `npm run dev` serves dev-only `frontend/dev/mockGasMiddleware.ts` (`apply: 'serve'`, never bundled into `frontend/dist/`) at `/api/gas` when `VITE_GAS_API_URL` is unset or `/api/gas`.
 - **Interactive browser QA:** use host-level `playwright-cli` against `npm run dev` in the `Base Template`; verify live GAS CORS, HTTP `302` redirect to `script.googleusercontent.com`, and JSON response reading in a real browser **only** in a `Connected Project`.
-- **Guarded GAS deployment (`Connected Project` only, ADR-0006):** `npm run gas:push:staging`, `npm run gas:deploy:staging`, `npm run gas:push:prod`, and `npm run gas:deploy:prod` wrap `clasp -P` via `scripts/gas-deploy.mjs` (enforcing build + `verifyGasBundle`, distinct `scriptId`/`deploymentId`/`SPREADSHEET_ID`, clean Git tree + SemVer + explicit confirmation + CI auto-deploy block for Production, and immutable `push` → `create-version` → `update-deployment`; supports `-- --dry-run`); `gas:status:staging`/`prod` and `gas:open:staging`/`prod` invoke `clasp -P` directly via `backend`.
+- **Guarded GAS deployment (`Connected Project` only, ADR-0006):** `npm run gas:push:staging`, `npm run gas:deploy:staging`, `npm run gas:push:prod`, and `npm run gas:deploy:prod` wrap `clasp -P` via `scripts/gas-deploy.mjs` (enforcing build + `verifyGasBundle`, per-environment `GAS_APPROVED_WEBAPP_ACCESS` approval before any manifest `webapp.access` wider than `MYSELF`, distinct `scriptId`/`deploymentId`/`SPREADSHEET_ID`, clean Git tree + SemVer + explicit confirmation + CI auto-deploy block for Production, and immutable `push` → `create-version` → `update-deployment`; supports `-- --dry-run`); `gas:status:staging`/`prod` and `gas:open:staging`/`prod` invoke `clasp -P` directly via `backend`.
 
 ## GAS Security, Runtime & Deployment Invariants
 

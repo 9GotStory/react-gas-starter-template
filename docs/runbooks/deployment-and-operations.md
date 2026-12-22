@@ -67,6 +67,7 @@ Before **any** deployment that changes `webapp.access` to `"ANYONE_ANONYMOUS"` (
 - [ ] **Mandatory Security Review completed** and documented in the PR/issue before deploying.
 - [ ] **Server-side token verification implemented** for every non-public read or write: verify cryptographic signature, issuer (`iss`), audience (`aud`), and expiration (`exp`), then enforce action/role authorization before touching Sheets.
 - [ ] **Safe token transport:** send tokens strictly in the `POST` body (never in URL query parameters, never as static `VITE_*` frontend secrets, and never in custom `Authorization` headers that trigger unsupported GAS CORS preflight requests).
+- [ ] **Per-environment access approval recorded:** only after the review above, set `GAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS` in that environment's gitignored `backend/.env.staging` / `backend/.env.prod`. `scripts/gas-deploy.mjs` refuses to push or deploy (including `--dry-run`) any built manifest whose `webapp.access` is wider than `MYSELF` without the exact matching approval, and a Staging approval never covers Production.
 - [ ] **Least-privilege scopes:** confirm `backend/appsscript.json` requests only the minimum `oauthScopes` needed.
 - [ ] **Server-side idempotency (transactional downstream projects):** for transactional, financial, inventory, or non-duplicable writes, confirm a caller-supplied `requestId` is verified inside `LockService.getScriptLock()` against a durable Google Sheet key (never `CacheService` alone; see `CODING_STANDARDS.md` `[SEC-5]`).
 - [ ] **Real-browser verification (Staging):** verify in a real browser (Playwright CLI/MCP) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`).
@@ -86,7 +87,7 @@ Merging into `main` **never** auto-deploys Production (ADR-0006). GitHub Actions
    ```bash
    npm run gas:deploy:staging -- --version v1.0.0-rc.1
    ```
-   - Deploy the matching frontend build configured with the Staging `/exec` URL.
+   - Deploy the matching frontend build configured with the Staging `/exec` URL. Deploy only the `frontend/dist/` produced by `npm run build` with that environment's `VITE_GAS_API_URL`; never deploy `frontend/dist-e2e/` (the mock-API bundle Playwright builds), and treat a `VITE_GAS_API_URL is not set` build warning as a blocker.
    - Run Staging Integration + UAT smoke checks (including browser CORS/redirect verification, leading-zero preservation, and error handling).
    - If fixes are needed, merge fixes via PR into `main` and repeat from Step 1 — **never** patch Production directly.
 3. **Take a pre-deploy Production Google Sheet snapshot** (see [Section 9](#9-pre-deploy-google-sheet-snapshots--backups)).
@@ -135,7 +136,8 @@ When Production requires an urgent fix while `main` already contains unreleased 
 2. Strict config validation (`srcDir: "dist"`, non-placeholder IDs) and Staging vs. Production distinctness for `scriptId`, `deploymentId`, and `SPREADSHEET_ID`.
 3. Clean Git working tree + valid SemVer `--version` + explicit confirmation (`DEPLOY PROD <version>`) for Production.
 4. Full production build (`npm run build`) and offline GAS bundle verification (`verifyGasBundle` checking `Code.js`, `appsscript.json`, global `doGet`/`doPost`, and size budget).
-5. Immutable versioned rollout via `clasp -P <env-config>`:
+5. Web App access approval: a built manifest `webapp.access` wider than `MYSELF` must match the target environment's `GAS_APPROVED_WEBAPP_ACCESS` (see [Section 3](#3-pre-deploy-security-review-gate-adr-0003)).
+6. Immutable versioned rollout via `clasp -P <env-config>`:
    - `clasp -P .clasp.<env>.json push -f`
    - `clasp -P .clasp.<env>.json --json create-version "<version> (<shortSha>)"`
    - `clasp -P .clasp.<env>.json update-deployment <deploymentId> -V <versionNumber> -d "<version> (<shortSha>)"`
@@ -198,7 +200,17 @@ Before every Production schema migration, backfill, or risky release:
 
 ## 10. Cloud Logging & Production Diagnostics
 
-`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/logger.ts` emits structured JSON logs (`timestamp`, `level`, `event`, `action`, `code`, `durationMs`, etc.) while redacting secrets, tokens, PII, and raw `SPREADSHEET_ID` values.
+`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/logger.ts` emits one JSON line per event through `console.log` / `console.warn` / `console.error`, while dropping secrets, tokens, PII, request payloads, and raw `SPREADSHEET_ID` values.
+
+Each line carries `severity` (`INFO` / `WARN` / `ERROR`), `timestamp`, `event`, and context such as `handler` (`doGet` / `doPost`), `action`, `phase`, `errorCode`, `errorName`, and `rowCount`:
+
+| `event`              | Severity | Emitted when                                                                |
+| -------------------- | -------- | --------------------------------------------------------------------------- |
+| `gas.item.created`   | `INFO`   | `doPost` wrote an `Item` row                                                |
+| `gas.config.missing` | `WARN`   | `SPREADSHEET_ID` is unset (`errorCode: CONFIG_MISSING`)                     |
+| `gas.schema.error`   | `WARN`   | Sheet headers are invalid (`errorCode: SCHEMA_ERROR`)                       |
+| `gas.lock.timeout`   | `WARN`   | `LockService.tryLock()` timed out (`errorCode: LOCK_TIMEOUT`)               |
+| `gas.request.error`  | `ERROR`  | Unhandled exception (`errorCode: INTERNAL_ERROR`, with `phase`/`errorName`) |
 
 ### Inspecting Logs
 
@@ -208,7 +220,7 @@ Before every Production schema migration, backfill, or risky release:
   npx --workspace=backend clasp -P .clasp.prod.json open-logs
   npx --workspace=backend clasp -P .clasp.prod.json tail-logs
   ```
-- **GCP Cloud Logging (Logs Explorer):** Filter by `jsonPayload.level="ERROR"` or `jsonPayload.code="INTERNAL_ERROR"` or `jsonPayload.event="doPost.error"`.
+- **GCP Cloud Logging (Logs Explorer):** The Apps Script `console` service serializes its argument to a string, so the JSON line arrives as the entry's message text rather than as separate `jsonPayload.*` fields. Filter on the entry severity plus a text search instead: `severity>=ERROR`, or search for the quoted event/code, e.g. `"gas.request.error"`, `"INTERNAL_ERROR"`, or `"gas.lock.timeout"`.
 
 ### Quick Error-Code Triage
 
