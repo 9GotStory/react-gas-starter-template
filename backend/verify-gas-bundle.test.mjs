@@ -62,6 +62,28 @@ describe('verifyGasBundle', () => {
     expect(result.bundleBytes).toBeLessThanOrEqual(result.maxBytes);
   });
 
+  it('reports the manifest Web App access level so deployment guards and CLI output can surface it', () => {
+    const closedDir = createFixtureDir({
+      'Code.js': VALID_CODE,
+      'appsscript.json': VALID_MANIFEST,
+    });
+    expect(verifyGasBundle({ distDir: closedDir }).webappAccess).toBe('MYSELF');
+
+    const publicDir = createFixtureDir({
+      'Code.js': VALID_CODE,
+      'appsscript.json': VALID_MANIFEST.replace('"MYSELF"', '"ANYONE_ANONYMOUS"'),
+    });
+    const publicResult = verifyGasBundle({ distDir: publicDir });
+    expect(publicResult.ok).toBe(true);
+    expect(publicResult.webappAccess).toBe('ANYONE_ANONYMOUS');
+
+    const cliRun = spawnSync(process.execPath, [scriptPath, '--dist', publicDir], {
+      encoding: 'utf8',
+    });
+    expect(cliRun.status).toBe(0);
+    expect(cliRun.stdout).toMatch(/access=ANYONE_ANONYMOUS/);
+  });
+
   it('fails when extra files or subdirectories appear in dist', () => {
     const dirWithFile = createFixtureDir({
       'Code.js': VALID_CODE,

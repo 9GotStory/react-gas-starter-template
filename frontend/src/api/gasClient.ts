@@ -41,6 +41,10 @@ export interface ItemDto {
   createdAt: string;
 }
 
+export interface PingDto {
+  status: 'ok';
+}
+
 export interface CreateItemInput {
   code: string;
   name: string;
@@ -176,6 +180,10 @@ function isItemList(value: unknown): value is ItemDto[] {
   return Array.isArray(value) && value.every(isItemDto);
 }
 
+function isPingDto(value: unknown): value is PingDto {
+  return isRecord(value) && value.status === 'ok';
+}
+
 async function parseJsonResponse(response: Response): Promise<unknown> {
   const contentType = response.headers?.get('content-type') ?? '';
   if (HTML_CONTENT_TYPE_REGEX.test(contentType)) {
@@ -289,22 +297,43 @@ async function executeGasRequest<T>({
 }
 
 /**
- * Fetches items from GAS Web App `doGet`.
- * Supports both absolute URLs and relative paths, enforces a configurable timeout
- * (default 20,000 ms), and forwards caller/TanStack Query `AbortSignal`.
+ * `Content-Type` for every GAS `POST`: a CORS-safelisted value that avoids the
+ * preflight (`OPTIONS`) request GAS Web Apps cannot answer (see EXC-1).
+ */
+const GAS_POST_HEADERS = { 'Content-Type': 'text/plain;charset=utf-8' } as const;
+
+/**
+ * Checks GAS Web App reachability through the `doGet` Public Read `ping` (ADR-0009).
+ * `doGet` never receives credentials, so only data safe for anyone belongs on this path.
+ */
+export async function pingGas(options: GasRequestOptions = {}): Promise<PingDto> {
+  return executeGasRequest({
+    method: 'GET',
+    searchParams: { action: 'ping' },
+    options,
+    validateData: isPingDto,
+  });
+}
+
+/**
+ * Fetches items through the lock-free `doPost` read action `listItems` (ADR-0009).
+ * Reads use `POST` so a `Connected Project` can add a token to the request body
+ * without changing transport; supports absolute URLs and relative paths, enforces
+ * a configurable timeout (default 20,000 ms), and forwards caller/TanStack Query
+ * `AbortSignal`.
  */
 export async function fetchItems(options: GasRequestOptions = {}): Promise<ItemDto[]> {
   return executeGasRequest({
-    method: 'GET',
-    searchParams: { action: 'listItems' },
+    method: 'POST',
+    headers: GAS_POST_HEADERS,
+    body: JSON.stringify({ action: 'listItems' }),
     options,
     validateData: isItemList,
   });
 }
 
 /**
- * Sends a mutation to GAS Web App `doPost` using `text/plain;charset=utf-8`
- * to avoid CORS preflight (`OPTIONS`) requests (see EXC-1).
+ * Sends the `createItem` mutation to GAS Web App `doPost`.
  */
 export async function createItem(
   input: CreateItemInput,
@@ -312,9 +341,7 @@ export async function createItem(
 ): Promise<ItemDto> {
   return executeGasRequest({
     method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8',
-    },
+    headers: GAS_POST_HEADERS,
     body: JSON.stringify({
       action: 'createItem',
       payload: input,

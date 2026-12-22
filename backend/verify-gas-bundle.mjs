@@ -26,6 +26,7 @@ function failureResult(errors, maxBytes) {
     entrypoints: [],
     bundleBytes: 0,
     maxBytes,
+    webappAccess: null,
   };
 }
 
@@ -70,11 +71,14 @@ export function verifyGasBundle({
   }
 
   const manifestPath = join(distDir, 'appsscript.json');
+  let webappAccess = null;
   if (isRegularFile(manifestPath)) {
     try {
       const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         errors.push('Invalid appsscript.json: expected a JSON object');
+      } else if (typeof parsed.webapp?.access === 'string') {
+        webappAccess = parsed.webapp.access.trim();
       }
     } catch (err) {
       errors.push(`Invalid appsscript.json: ${formatError(err)}`);
@@ -121,6 +125,7 @@ export function verifyGasBundle({
     entrypoints: foundEntrypoints,
     bundleBytes: codeSize,
     maxBytes,
+    webappAccess,
   };
 }
 
@@ -172,7 +177,7 @@ function runCli() {
   }
 
   console.log(
-    `GAS bundle verified: files=[${result.files.join(', ')}], entrypoints=[${result.entrypoints.join(', ')}], size=${result.bundleBytes}/${result.maxBytes} bytes`,
+    `GAS bundle verified: files=[${result.files.join(', ')}], entrypoints=[${result.entrypoints.join(', ')}], access=${result.webappAccess ?? '<unset>'}, size=${result.bundleBytes}/${result.maxBytes} bytes`,
   );
 }
 

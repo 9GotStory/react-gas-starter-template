@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { MOCK_GAS_API_PATH } from '../tests/fixtures/items';
+import { createMissingApiUrlWarningPlugin } from './dev/missingApiUrlWarning';
 import { createMockGasApiPlugin } from './dev/mockGasMiddleware';
 
 const frontendDir = fileURLToPath(new URL('.', import.meta.url));
@@ -22,6 +23,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
     plugins: [
       react(),
       tailwindcss(),
+      createMissingApiUrlWarningPlugin(configuredApiUrl),
       ...(useDevMockApi ? [createMockGasApiPlugin({ apiPath: MOCK_GAS_API_PATH })] : []),
     ],
     define:
