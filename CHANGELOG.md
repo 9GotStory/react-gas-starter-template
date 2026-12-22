@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
+Major release because of one breaking API change: `Item` data is now read through a `POST` action instead of `GET` (ADR-0009). A `Connected Project` must deploy the new backend and the new frontend together; an older frontend calling `GET ?action=listItems` against the new backend receives `INVALID_ACTION`.
+
 ### Added
 
 - **Authenticated Read Transport (ADR-0009):** Added `docs/adr/0009-authenticated-reads-via-post-actions.md`, the lock-free `doPost` read action `listItems`, the credential-free `doGet` `Public Read` `ping` (no Script Properties or Sheet access) with its `pingGas` client, the `Authenticated Read` / `Public Read` glossary terms, and Security Review checklist items for token position, verification order, `UNAUTHENTICATED` / `FORBIDDEN` envelopes, and frontend token hygiene. Token verification itself remains Project-Specific (ADR-0003).
@@ -20,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **BREAKING — `Item` reads moved from `GET` to `POST` (ADR-0009):** `fetchItems` now sends `POST` `{ "action": "listItems" }` as `text/plain;charset=utf-8`, `doPost` dispatches whitelisted actions (lock-free reads, locked writes), and `GET ?action=listItems` returns `INVALID_ACTION`. The shared mock controller (`tests/fixtures/items.ts`), dev middleware, contract tests, and E2E were moved to the same contract.
 - **Canonical SSOT & Matt Pocock Agent Configs:** Refactored `AGENTS.md` into a concise Global-First SSOT preserving all GAS guardrails and adding the `setup-matt-pocock-skills` override rule protecting single-line `CLAUDE.md` (`@AGENTS.md`) plus Quick Routing to `docs/agent-workflow.md`; upgraded `docs/agents/issue-tracker.md` (Target Repository verification, explicit `--repo` targeting, bootstrap safety, `.scratch/` Local Markdown fallback), `docs/agents/domain.md` (single-context default + multi-context expansion), and `docs/agents/triage-labels.md` (Bootstrap & Remote Label Safety).
-- **Governance & Documentation Alignment:** Updated `ADR-0007` status to `superseded by ADR-0008` (preserving its body verbatim), removed the retired skill path comment from `docs/adr/0000-template.md`, aligned `CODING_STANDARDS.md`, `.github/workflows/ci.yml` offline check step label, `.github/pull_request_template.md`, and `README.md` with the Global-First baseline and `Connected Project` terminology while keeping package version at `1.0.0`.
+- **Governance & Documentation Alignment:** Updated `ADR-0007` status to `superseded by ADR-0008` (preserving its body verbatim), removed the retired skill path comment from `docs/adr/0000-template.md`, aligned `CODING_STANDARDS.md`, `.github/workflows/ci.yml` offline check step label, `.github/pull_request_template.md`, and `README.md` with the Global-First baseline and `Connected Project` terminology.
 
 ### Removed
 
