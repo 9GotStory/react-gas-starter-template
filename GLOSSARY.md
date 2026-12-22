@@ -18,11 +18,11 @@ _Avoid_: CI check, local test run, pre-commit check
 
 **Authenticated Read**:
 A read of non-public data that the backend serves only after verifying the caller's own token and authorization. It is distinct from the Google-enforced sign-in that guards the Web App itself.
-_Avoid_: Login read, protected GET, private read
+_Avoid_: Login read, protected read, private read
 
 **Public Read**:
 A read that the backend serves without knowing who the caller is, exposing only data that is safe for anyone who can reach the Web App.
-_Avoid_: Anonymous read, open GET
+_Avoid_: Anonymous read, open read
 
 **Item** _(starter sample)_:
 A sample catalog record stored in the `Items` Google Sheet, identified by a generated UUID (`id`) and a leading-zero-preserving string code (`code`).

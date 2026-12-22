@@ -19,9 +19,6 @@ const SHEET_NAME = 'Items';
 const LOCK_TIMEOUT_MS = 10_000;
 const INTERNAL_ERROR_MESSAGE = 'An internal server error occurred';
 
-type HandlerName = 'doPost';
-type PostAction = 'listItems' | 'createItem';
-
 /** Tracks the current step of a request so unexpected errors log where they happened. */
 interface RequestTrace {
   phase: string;
@@ -78,12 +75,9 @@ function jsonResponse<T>(payload: ApiEnvelope<T>): GoogleAppsScript.Content.Text
   );
 }
 
-function missingConfigResponse(
-  handler: HandlerName,
-  action: string,
-): GoogleAppsScript.Content.TextOutput {
+function missingConfigResponse(action: string): GoogleAppsScript.Content.TextOutput {
   logWarn('gas.config.missing', {
-    handler,
+    handler: 'doPost',
     action,
     errorCode: 'CONFIG_MISSING',
   });
@@ -91,14 +85,13 @@ function missingConfigResponse(
 }
 
 function handleUnexpectedError(
-  handler: HandlerName,
   action: string,
   phase: string,
   err: unknown,
 ): GoogleAppsScript.Content.TextOutput {
   if (err instanceof SchemaError) {
     logWarn('gas.schema.error', {
-      handler,
+      handler: 'doPost',
       action,
       phase,
       errorCode: 'SCHEMA_ERROR',
@@ -107,7 +100,7 @@ function handleUnexpectedError(
   }
 
   logError('gas.request.error', {
-    handler,
+    handler: 'doPost',
     action,
     phase,
     errorCode: 'INTERNAL_ERROR',
@@ -139,7 +132,7 @@ function listItems(trace: RequestTrace): GoogleAppsScript.Content.TextOutput {
   trace.phase = 'loadConfig';
   const spreadsheetId = getRequiredSpreadsheetId();
   if (!spreadsheetId) {
-    return missingConfigResponse('doPost', 'listItems');
+    return missingConfigResponse('listItems');
   }
 
   trace.phase = 'openSpreadsheet';
@@ -159,7 +152,7 @@ function listItems(trace: RequestTrace): GoogleAppsScript.Content.TextOutput {
  * Appends one `Item` row. Runs sheet initialization, plain-text `@` formatting,
  * batch write, and `SpreadsheetApp.flush()` under `LockService.getScriptLock()`.
  */
-function createItem(payload: unknown, trace: RequestTrace): GoogleAppsScript.Content.TextOutput {
+function createItem(trace: RequestTrace, payload: unknown): GoogleAppsScript.Content.TextOutput {
   trace.phase = 'validatePayload';
   const validation = validateCreateItemPayload(payload);
   if (!validation.ok) {
@@ -174,7 +167,7 @@ function createItem(payload: unknown, trace: RequestTrace): GoogleAppsScript.Con
   trace.phase = 'loadConfig';
   const spreadsheetId = getRequiredSpreadsheetId();
   if (!spreadsheetId) {
-    return missingConfigResponse('doPost', 'createItem');
+    return missingConfigResponse('createItem');
   }
 
   trace.phase = 'acquireLock';
@@ -231,8 +224,26 @@ function createItem(payload: unknown, trace: RequestTrace): GoogleAppsScript.Con
   }
 }
 
+type PostActionHandler = (
+  trace: RequestTrace,
+  payload: unknown,
+) => GoogleAppsScript.Content.TextOutput;
+
+/**
+ * The `doPost` action whitelist and its routing in one place: an action exists
+ * only if it is a key here, so adding one is a single edit.
+ */
+const POST_ACTION_HANDLERS = {
+  listItems,
+  createItem,
+} satisfies Record<string, PostActionHandler>;
+
+type PostAction = keyof typeof POST_ACTION_HANDLERS;
+
 function isPostAction(value: unknown): value is PostAction {
-  return value === 'listItems' || value === 'createItem';
+  return (
+    typeof value === 'string' && Object.prototype.hasOwnProperty.call(POST_ACTION_HANDLERS, value)
+  );
 }
 
 /**
@@ -270,13 +281,8 @@ export function doPost(e?: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Con
     }
     safeAction = request.action;
 
-    switch (safeAction) {
-      case 'listItems':
-        return listItems(trace);
-      case 'createItem':
-        return createItem(request.payload, trace);
-    }
+    return POST_ACTION_HANDLERS[safeAction](trace, request.payload);
   } catch (err) {
-    return handleUnexpectedError('doPost', safeAction, trace.phase, err);
+    return handleUnexpectedError(safeAction, trace.phase, err);
   }
 }

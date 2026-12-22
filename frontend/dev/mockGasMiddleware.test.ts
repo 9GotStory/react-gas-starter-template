@@ -116,16 +116,16 @@ describe('dev-only Vite mock GAS middleware', () => {
   it('serves shared initial Item fixtures on POST listItems and persists created leading-zero items on POST createItem', async () => {
     const middleware = createMockGasMiddleware({ apiPath: MOCK_GAS_API_PATH });
 
-    const initialGet = await invokeMiddleware(
+    const initialList = await invokeMiddleware(
       middleware,
       'POST',
       MOCK_GAS_API_PATH,
       JSON.stringify({ action: 'listItems' }),
     );
-    expect(initialGet.nextCalled).toBe(false);
-    expect(initialGet.status).toBe(200);
-    expect(initialGet.contentType).toContain('application/json');
-    expect(JSON.parse(initialGet.body)).toEqual({
+    expect(initialList.nextCalled).toBe(false);
+    expect(initialList.status).toBe(200);
+    expect(initialList.contentType).toContain('application/json');
+    expect(JSON.parse(initialList.body)).toEqual({
       ok: true,
       data: INITIAL_MOCK_ITEMS,
     });
@@ -148,13 +148,13 @@ describe('dev-only Vite mock GAS middleware', () => {
     expect(createdEnvelope.data.code).toBe('00123');
     expect(createdEnvelope.data.name).toBe(LEADING_ZERO_CREATE_FIXTURE.name);
 
-    const updatedGet = await invokeMiddleware(
+    const updatedList = await invokeMiddleware(
       middleware,
       'POST',
       MOCK_GAS_API_PATH,
       JSON.stringify({ action: 'listItems' }),
     );
-    const updatedEnvelope = JSON.parse(updatedGet.body) as {
+    const updatedEnvelope = JSON.parse(updatedList.body) as {
       ok: true;
       data: Array<{ code: string }>;
     };

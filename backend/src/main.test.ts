@@ -85,11 +85,13 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
   describe('doGet Public Reads (ADR-0009)', () => {
     it('answers ping without touching Script Properties, Sheets, or LockService', () => {
       harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
+      const scriptProperties = vi.spyOn(PropertiesService, 'getScriptProperties');
 
       expect(parseOutput(doGet(makeGetEvent('ping')))).toEqual({
         ok: true,
         data: { status: 'ok' },
       });
+      expect(scriptProperties).not.toHaveBeenCalled();
       expect(harness.operations).toEqual([]);
     });
 
@@ -104,12 +106,15 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
       harness.seedSheet('Items', [[...ITEMS_HEADERS], ['id-1', '00123', 'Widget', 'now']]);
 
+      const scriptProperties = vi.spyOn(PropertiesService, 'getScriptProperties');
+
       for (const action of ['listItems', 'createItem', 'deleteAll', undefined]) {
         expect(parseOutput(doGet(makeGetEvent(action)))).toEqual({
           ok: false,
           error: { code: 'INVALID_ACTION', message: 'Unsupported GET action' },
         });
       }
+      expect(scriptProperties).not.toHaveBeenCalled();
       expect(harness.operations).toEqual([]);
     });
   });
@@ -236,8 +241,8 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       expect(itemsSheet?.writes[1].formatsAtWriteTime).toEqual([['@', '@', '@', '@']]);
 
       // Verify item is retrievable via listItems with leading zeros intact
-      const getResponse = postListItems();
-      expect(getResponse).toEqual({
+      const listResponse = postListItems();
+      expect(listResponse).toEqual({
         ok: true,
         data: [(postResponse as { ok: true; data: unknown }).data],
       });
