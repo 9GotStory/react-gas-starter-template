@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stale `Item` list after a failed create:** `useCreateItem` now refreshes the list when a create settles, not only when it succeeds, so a row GAS wrote before a client-side `TIMEOUT` appears instead of inviting a duplicate submit.
 - **False empty state while offline:** the `Item` list shows a waiting status while its first load is paused without a network connection instead of "No items found.", and keeps already-loaded rows visible next to the error when a later refresh fails.
 - **Test coverage of existing guards:** pinned the `doPost` action whitelist (inherited object keys such as `constructor`, non-string actions, and non-object bodies return `INVALID_ACTION` before any Script Properties, Sheet, or lock access) and the deploy sequence stopping at the first failing `clasp` step.
+- **Undeclared lint toolchain:** the root `lint` script (for `tests/` and `scripts/`) and the `backend` workspace used `eslint`, `@eslint/js`, `globals`, and `typescript-eslint` without declaring them, so they resolved to whatever npm happened to hoist: an ESLint 9 copy for `backend/` and the root while `frontend/` ran ESLint 10. The root now declares all four and `backend/` declares `eslint`, at the ranges `frontend/` already used, so every lint run uses one ESLint 10 install and dependency updates can no longer break module resolution.
+- **`minimatch` advisory (development only):** refreshed the locked `minimatch` 11.x copy to a patched release. The remaining 9.x copy comes from `@google/clasp` through an exact upstream pin (`gaxios@7.1.3` → `rimraf` → `glob`) and has no patched 9.x release; nothing in that chain imports it at runtime.
 
 ## [1.0.0] - 2026-11-28
 
