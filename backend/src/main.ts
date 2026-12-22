@@ -19,7 +19,10 @@ const SHEET_NAME = 'Items';
 const LOCK_TIMEOUT_MS = 10_000;
 const INTERNAL_ERROR_MESSAGE = 'An internal server error occurred';
 
-type HandlerName = 'doGet' | 'doPost';
+/** Tracks the current step of a request so unexpected errors log where they happened. */
+interface RequestTrace {
+  phase: string;
+}
 
 /**
  * Resolves `SPREADSHEET_ID` strictly from Script Properties (ADR-0002).
@@ -72,12 +75,9 @@ function jsonResponse<T>(payload: ApiEnvelope<T>): GoogleAppsScript.Content.Text
   );
 }
 
-function missingConfigResponse(
-  handler: HandlerName,
-  action: string,
-): GoogleAppsScript.Content.TextOutput {
+function missingConfigResponse(action: string): GoogleAppsScript.Content.TextOutput {
   logWarn('gas.config.missing', {
-    handler,
+    handler: 'doPost',
     action,
     errorCode: 'CONFIG_MISSING',
   });
@@ -85,14 +85,13 @@ function missingConfigResponse(
 }
 
 function handleUnexpectedError(
-  handler: HandlerName,
   action: string,
   phase: string,
   err: unknown,
 ): GoogleAppsScript.Content.TextOutput {
   if (err instanceof SchemaError) {
     logWarn('gas.schema.error', {
-      handler,
+      handler: 'doPost',
       action,
       phase,
       errorCode: 'SCHEMA_ERROR',
@@ -101,7 +100,7 @@ function handleUnexpectedError(
   }
 
   logError('gas.request.error', {
-    handler,
+    handler: 'doPost',
     action,
     phase,
     errorCode: 'INTERNAL_ERROR',
@@ -111,53 +110,153 @@ function handleUnexpectedError(
 }
 
 /**
- * GAS Web App GET entrypoint (GAS-1 .. GAS-5, SEC-1 .. SEC-3, EXC-2, ADR-0002).
- * Strictly read-only: performs zero sheet mutations.
+ * GAS Web App GET entrypoint (GAS-3, SEC-1, EXC-2, ADR-0009).
+ * Serves Public Reads only: never receives credentials, never touches Script
+ * Properties or Sheets, and performs zero mutations. Non-public data is read
+ * through `doPost` actions instead.
  * Exposed globally via `backend/build.mjs` footer when bundled to `dist/Code.js`.
  */
 export function doGet(e?: GoogleAppsScript.Events.DoGet): GoogleAppsScript.Content.TextOutput {
-  let phase = 'validateAction';
-  const rawAction = e?.parameter?.action ?? '';
-  const safeAction = rawAction === 'listItems' ? rawAction : 'unknown';
-
-  try {
-    if (rawAction !== 'listItems') {
-      return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported GET action'));
-    }
-
-    phase = 'loadConfig';
-    const spreadsheetId = getRequiredSpreadsheetId();
-    if (!spreadsheetId) {
-      return missingConfigResponse('doGet', safeAction);
-    }
-
-    phase = 'openSpreadsheet';
-    const ss = SpreadsheetApp.openById(spreadsheetId);
-
-    phase = 'readItems';
-    const sheet = ss.getSheetByName(SHEET_NAME);
-    if (!sheet || sheet.getLastRow() === 0 || sheet.getLastColumn() === 0) {
-      return jsonResponse(okEnvelope([]));
-    }
-
-    const values = sheet.getDataRange().getValues();
-    const items = mapRowsToItems(values);
-
-    return jsonResponse(okEnvelope(items));
-  } catch (err) {
-    return handleUnexpectedError('doGet', safeAction, phase, err);
+  if (e?.parameter?.action !== 'ping') {
+    return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported GET action'));
   }
+
+  return jsonResponse(okEnvelope({ status: 'ok' as const }));
 }
 
 /**
- * GAS Web App POST entrypoint (GAS-1 .. GAS-5, SEC-1 .. SEC-3, EXC-2, ADR-0002).
- * Runs sheet initialization, plain-text `@` formatting, batch write, and
- * `SpreadsheetApp.flush()` under `LockService.getScriptLock()`.
+ * Reads all `Item` rows without `LockService` and with zero sheet mutations
+ * (GAS-3, ADR-0009): a read never queues behind writers or returns `LOCK_TIMEOUT`.
+ */
+function listItems(trace: RequestTrace): GoogleAppsScript.Content.TextOutput {
+  trace.phase = 'loadConfig';
+  const spreadsheetId = getRequiredSpreadsheetId();
+  if (!spreadsheetId) {
+    return missingConfigResponse('listItems');
+  }
+
+  trace.phase = 'openSpreadsheet';
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+
+  trace.phase = 'readItems';
+  const sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet || sheet.getLastRow() === 0 || sheet.getLastColumn() === 0) {
+    return jsonResponse(okEnvelope([]));
+  }
+
+  const values = sheet.getDataRange().getValues();
+  return jsonResponse(okEnvelope(mapRowsToItems(values)));
+}
+
+/**
+ * Appends one `Item` row. Runs sheet initialization, plain-text `@` formatting,
+ * batch write, and `SpreadsheetApp.flush()` under `LockService.getScriptLock()`.
+ */
+function createItem(trace: RequestTrace, payload: unknown): GoogleAppsScript.Content.TextOutput {
+  trace.phase = 'validatePayload';
+  const validation = validateCreateItemPayload(payload);
+  if (!validation.ok) {
+    return jsonResponse(errorEnvelope('VALIDATION_ERROR', validation.error));
+  }
+
+  const batchCheck = validateBatchWriteRows([validation.value]);
+  if (!batchCheck.ok) {
+    return jsonResponse(errorEnvelope('VALIDATION_ERROR', batchCheck.error));
+  }
+
+  trace.phase = 'loadConfig';
+  const spreadsheetId = getRequiredSpreadsheetId();
+  if (!spreadsheetId) {
+    return missingConfigResponse('createItem');
+  }
+
+  trace.phase = 'acquireLock';
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_TIMEOUT_MS)) {
+    logWarn('gas.lock.timeout', {
+      handler: 'doPost',
+      action: 'createItem',
+      errorCode: 'LOCK_TIMEOUT',
+    });
+    return jsonResponse(errorEnvelope('LOCK_TIMEOUT', 'Server is busy, please retry'));
+  }
+
+  try {
+    trace.phase = 'openSpreadsheet';
+    const ss = SpreadsheetApp.openById(spreadsheetId);
+
+    trace.phase = 'initSheet';
+    const sheet = getOrCreateItemsSheet(ss);
+
+    trace.phase = 'readHeaders';
+    const lastColumn = sheet.getLastColumn();
+    const headerRow = lastColumn > 0 ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0] : [];
+    const col = buildColumnMap(headerRow);
+
+    trace.phase = 'writeItem';
+    const item: ItemRecord = {
+      id: Utilities.getUuid(),
+      code: validation.value.code,
+      name: validation.value.name,
+      createdAt: new Date().toISOString(),
+    };
+
+    const rowsToWrite = [buildItemRow(item, col, headerRow.length)];
+    const nextRowIndex = sheet.getLastRow() + 1;
+    const targetRange = sheet.getRange(nextRowIndex, 1, rowsToWrite.length, headerRow.length);
+
+    // Apply plain-text `@` formatting to all text columns (id, code, name, createdAt) before batch write (GAS-2)
+    targetRange.setNumberFormat('@');
+    targetRange.setValues(rowsToWrite);
+
+    trace.phase = 'flush';
+    SpreadsheetApp.flush();
+
+    logInfo('gas.item.created', {
+      handler: 'doPost',
+      action: 'createItem',
+      rowCount: rowsToWrite.length,
+    });
+
+    return jsonResponse(okEnvelope(item));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+type PostActionHandler = (
+  trace: RequestTrace,
+  payload: unknown,
+) => GoogleAppsScript.Content.TextOutput;
+
+/**
+ * The `doPost` action whitelist and its routing in one place: an action exists
+ * only if it is a key here, so adding one is a single edit.
+ */
+const POST_ACTION_HANDLERS = {
+  listItems,
+  createItem,
+} satisfies Record<string, PostActionHandler>;
+
+type PostAction = keyof typeof POST_ACTION_HANDLERS;
+
+function isPostAction(value: unknown): value is PostAction {
+  return (
+    typeof value === 'string' && Object.prototype.hasOwnProperty.call(POST_ACTION_HANDLERS, value)
+  );
+}
+
+/**
+ * GAS Web App POST entrypoint (GAS-1 .. GAS-5, SEC-1 .. SEC-4, EXC-2, ADR-0002, ADR-0009).
+ * Dispatches whitelisted actions after body-size and JSON validation: reads
+ * (`listItems`) run lock-free, writes (`createItem`) run under `LockService`.
+ * A `Connected Project` adding Authenticated Reads verifies the caller's token
+ * right after the action whitelist and before any action handler runs.
  * Exposed globally via `backend/build.mjs` footer when bundled to `dist/Code.js`.
  */
 export function doPost(e?: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.TextOutput {
-  let phase = 'validatePayload';
-  let safeAction = 'unknown';
+  const trace: RequestTrace = { phase: 'validateRequest' };
+  let safeAction: PostAction | 'unknown' = 'unknown';
 
   try {
     const bodyCheck = validateRequestBodySize(e?.postData?.contents ?? '');
@@ -172,85 +271,18 @@ export function doPost(e?: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Con
       return jsonResponse(errorEnvelope('INVALID_JSON', 'Request body must be valid JSON'));
     }
 
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      Array.isArray(parsed) ||
-      (parsed as Record<string, unknown>).action !== 'createItem'
-    ) {
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported POST action'));
     }
-    safeAction = 'createItem';
 
-    const validation = validateCreateItemPayload((parsed as Record<string, unknown>).payload);
-    if (!validation.ok) {
-      return jsonResponse(errorEnvelope('VALIDATION_ERROR', validation.error));
+    const request = parsed as Record<string, unknown>;
+    if (!isPostAction(request.action)) {
+      return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported POST action'));
     }
+    safeAction = request.action;
 
-    const batchCheck = validateBatchWriteRows([validation.value]);
-    if (!batchCheck.ok) {
-      return jsonResponse(errorEnvelope('VALIDATION_ERROR', batchCheck.error));
-    }
-
-    phase = 'loadConfig';
-    const spreadsheetId = getRequiredSpreadsheetId();
-    if (!spreadsheetId) {
-      return missingConfigResponse('doPost', safeAction);
-    }
-
-    phase = 'acquireLock';
-    const lock = LockService.getScriptLock();
-    if (!lock.tryLock(LOCK_TIMEOUT_MS)) {
-      logWarn('gas.lock.timeout', {
-        handler: 'doPost',
-        action: safeAction,
-        errorCode: 'LOCK_TIMEOUT',
-      });
-      return jsonResponse(errorEnvelope('LOCK_TIMEOUT', 'Server is busy, please retry'));
-    }
-
-    try {
-      phase = 'openSpreadsheet';
-      const ss = SpreadsheetApp.openById(spreadsheetId);
-
-      phase = 'initSheet';
-      const sheet = getOrCreateItemsSheet(ss);
-
-      phase = 'readHeaders';
-      const lastColumn = sheet.getLastColumn();
-      const headerRow = lastColumn > 0 ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0] : [];
-      const col = buildColumnMap(headerRow);
-
-      phase = 'writeItem';
-      const item: ItemRecord = {
-        id: Utilities.getUuid(),
-        code: validation.value.code,
-        name: validation.value.name,
-        createdAt: new Date().toISOString(),
-      };
-
-      const rowsToWrite = [buildItemRow(item, col, headerRow.length)];
-      const nextRowIndex = sheet.getLastRow() + 1;
-      const targetRange = sheet.getRange(nextRowIndex, 1, rowsToWrite.length, headerRow.length);
-
-      // Apply plain-text `@` formatting to all text columns (id, code, name, createdAt) before batch write (GAS-2)
-      targetRange.setNumberFormat('@');
-      targetRange.setValues(rowsToWrite);
-
-      phase = 'flush';
-      SpreadsheetApp.flush();
-
-      logInfo('gas.item.created', {
-        handler: 'doPost',
-        action: safeAction,
-        rowCount: rowsToWrite.length,
-      });
-
-      return jsonResponse(okEnvelope(item));
-    } finally {
-      lock.releaseLock();
-    }
+    return POST_ACTION_HANDLERS[safeAction](trace, request.payload);
   } catch (err) {
-    return handleUnexpectedError('doPost', safeAction, phase, err);
+    return handleUnexpectedError(safeAction, trace.phase, err);
   }
 }

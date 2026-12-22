@@ -5,6 +5,7 @@ import {
   fetchItems,
   GasApiError,
   parseGasEnvelope,
+  pingGas,
 } from './gasClient';
 
 function createAbortAwareHangingFetch() {
@@ -99,7 +100,7 @@ describe('gasClient HTTP calls', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('fetches and validates item list via GET with absolute URL preserving existing query params', async () => {
+  it('fetches and validates item list via POST listItems without putting anything in the URL', async () => {
     const items = [
       { id: '1', code: '0042', name: 'Sample', createdAt: '2026-11-20T00:00:00.000Z' },
     ];
@@ -117,13 +118,57 @@ describe('gasClient HTTP calls', () => {
 
     expect(result).toEqual(items);
     const [calledUrl, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(calledUrl).toBe(
-      'https://script.google.com/macros/s/test/exec?env=staging&action=listItems',
-    );
-    expect(init.method).toBe('GET');
+    expect(calledUrl).toBe('https://script.google.com/macros/s/test/exec?env=staging');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({ 'Content-Type': 'text/plain;charset=utf-8' });
+    expect(init.body).toBe(JSON.stringify({ action: 'listItems' }));
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('supports relative URL paths for both GET and POST requests', async () => {
+  it('pings the doGet Public Read via GET preserving existing query params on absolute and relative URLs', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ ok: true, data: { status: 'ok' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      pingGas({ apiUrl: 'https://script.google.com/macros/s/test/exec?env=staging' }),
+    ).resolves.toEqual({ status: 'ok' });
+    await expect(pingGas({ apiUrl: '/api/gas?mode=mock' })).resolves.toEqual({ status: 'ok' });
+
+    const [absoluteUrl, absoluteInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(absoluteUrl).toBe(
+      'https://script.google.com/macros/s/test/exec?env=staging&action=ping',
+    );
+    expect(absoluteInit.method).toBe('GET');
+    expect(absoluteInit.headers).toBeUndefined();
+    expect(absoluteInit.body).toBeUndefined();
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/gas?mode=mock&action=ping');
+  });
+
+  it('rejects a ping response with unexpected data as INVALID_DATA', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ok: true, data: { status: 'down' } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    await expect(pingGas({ apiUrl: '/api/gas' })).rejects.toMatchObject({
+      name: 'GasApiError',
+      code: 'INVALID_DATA',
+    });
+  });
+
+  it('supports relative URL paths for POST reads and writes', async () => {
     const items = [
       { id: '1', code: '00123', name: 'Mock Item', createdAt: '2026-11-20T00:00:00.000Z' },
     ];
@@ -148,7 +193,7 @@ describe('gasClient HTTP calls', () => {
 
     expect(fetched).toEqual(items);
     expect(created).toEqual(items[0]);
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/gas?mode=mock&action=listItems');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/gas?mode=mock');
     expect(fetchMock.mock.calls[1][0]).toBe('/api/gas');
   });
 
