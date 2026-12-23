@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-23
+
+Development tooling only: the frontend and GAS backend behave as in 2.0.0. After updating, run `npm install -g npm@12` once, then `npm ci`.
+
 ### Changed
 
 - **npm 12 (ADR-0005):** the pinned npm moves from 11 to 12 (`engines`, `packageManager`, CI, and docs). Node.js 26 still bundles npm 11, so run `npm install -g npm@12` once before `npm ci`; CI installs the exact version named in `packageManager`. No dependency version changes.
