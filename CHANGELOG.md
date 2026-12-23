@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`@google/clasp` transitive advisories (development only):** a root `overrides` entry moves the exactly pinned `gaxios@7.1.3` copies to `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. Also refreshed the locked `hono` to 4.13.28. The remaining `npm audit` finding is `zod` 3.x, which `@google/clasp` requires and uses only in its MCP server command. Remove the override once `@google/clasp` resolves a `gaxios` without `rimraf` by itself.
+
 ## [2.0.0] - 2026-12-22
 
 Major release because of one breaking API change: `Item` data is now read through a `POST` action instead of `GET` (ADR-0009). A `Connected Project` must deploy the new backend and the new frontend together; an older frontend calling `GET ?action=listItems` against the new backend receives `INVALID_ACTION`.
