@@ -3,9 +3,9 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { MOCK_GAS_API_PATH } from '../tests/fixtures/items';
-import { createMissingApiUrlWarningPlugin } from './dev/missingApiUrlWarning';
-import { createMockGasApiPlugin } from './dev/mockGasMiddleware';
+import { MOCK_GAS_API_PATH } from '../tests/fixtures/items.ts';
+import { createMissingApiUrlWarningPlugin } from './dev/missingApiUrlWarning.ts';
+import { createMockGasApiPlugin } from './dev/mockGasMiddleware.ts';
 
 const frontendDir = fileURLToPath(new URL('.', import.meta.url));
 

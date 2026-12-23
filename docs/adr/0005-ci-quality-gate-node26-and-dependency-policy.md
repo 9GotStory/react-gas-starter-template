@@ -13,7 +13,7 @@ Standardize runtime tooling strictly on Node.js 26 Active LTS and npm 12 across 
 
 - `.nvmrc`, `package.json` (`engines` and `packageManager`), and `.github/workflows/ci.yml` must remain synchronized on Node 26 LTS and npm 12.
 - Node.js 26 bundles npm 11, so npm 12 is a separate install: CI installs the exact `packageManager` version before `npm ci`, and developers run `npm install -g npm@12` once. An older npm only warns (`EBADENGINE`).
-- npm 12 blocks dependency install scripts that `allowScripts` does not cover. Here that is the `esbuild` `postinstall` and, on macOS only, the optional `fsevents` install script. Both stay blocked: the `esbuild` platform binary arrives as an optional dependency, and `fsevents` ships a prebuilt binary.
+- npm 12 blocks dependency install scripts unless `allowScripts` in `package.json` approves them. Two packages here have one, and both are set to `false` because they work without it: the `esbuild` platform binary arrives as an optional dependency, and `fsevents` (macOS only) ships a prebuilt binary. Do not run `npm install-scripts prune` on Linux or Windows; it drops the `fsevents` entry.
 - The `e2e` CI job must depend on the `quality` build artifact (or explicitly build `frontend/dist/`) before running Playwright against `vite preview`; both jobs must pass before merging to `main`.
 - Repository settings must enable Dependabot Alerts and Dependabot Security Updates alongside `.github/dependabot.yml` grouped updates, supported by a documented vulnerability triage policy.
 - `backend/eslint.config.js` separates Node.js globals (`build.mjs`) from GAS runtime source files (`src/**/*.ts`).
