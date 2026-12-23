@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`@google/clasp` transitive advisories (development only):** a root `overrides` entry replaces the exactly pinned `gaxios@7.1.3` copies with `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. The override matches only that pin, so a later `gaxios` major is not held back. Also refreshed the locked `hono` to 4.13.28. The unpatched `zod` 3.x advisory in `@google/clasp` is tracked in #37.
+- **`@google/clasp` transitive advisories (development only):** a root `overrides` entry replaces the exactly pinned `gaxios@7.1.3` copies with `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. The override applies only to requests that accept 7.1.3, so a dependency asking for `gaxios` 8 is not held back. Also refreshed the locked `hono` to 4.13.28 (GHSA-fchq-xxfc-3c5m). The unpatched `zod` 3.x advisory in `@google/clasp` is tracked in #37.
 
 ## [2.0.0] - 2026-12-22
 
