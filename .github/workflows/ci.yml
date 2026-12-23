@@ -29,12 +29,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
-      - name: Verify Node 26 LTS and npm 11 runtime
+      - name: Install the npm version pinned in packageManager
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+
+      - name: Verify Node 26 LTS and npm 12 runtime
         run: |
           node -v
           npm -v
           node -e "const major = Number(process.versions.node.split('.')[0]); if (major !== 26) { console.error('Expected Node 26.x, got', process.versions.node); process.exit(1); }"
-          node -e "const { execFileSync } = require('node:child_process'); const ver = execFileSync('npm', ['-v'], { encoding: 'utf8' }).trim(); const major = Number(ver.split('.')[0]); if (major !== 11) { console.error('Expected npm 11.x, got', ver); process.exit(1); }"
+          node -e "const { execFileSync } = require('node:child_process'); const ver = execFileSync('npm', ['-v'], { encoding: 'utf8' }).trim(); const major = Number(ver.split('.')[0]); if (major !== 12) { console.error('Expected npm 12.x, got', ver); process.exit(1); }"
 
       - name: Install dependencies
         run: npm ci
@@ -74,12 +77,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
-      - name: Verify Node 26 LTS and npm 11 runtime
+      - name: Install the npm version pinned in packageManager
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+
+      - name: Verify Node 26 LTS and npm 12 runtime
         run: |
           node -v
           npm -v
           node -e "const major = Number(process.versions.node.split('.')[0]); if (major !== 26) { console.error('Expected Node 26.x, got', process.versions.node); process.exit(1); }"
-          node -e "const { execFileSync } = require('node:child_process'); const ver = execFileSync('npm', ['-v'], { encoding: 'utf8' }).trim(); const major = Number(ver.split('.')[0]); if (major !== 11) { console.error('Expected npm 11.x, got', ver); process.exit(1); }"
+          node -e "const { execFileSync } = require('node:child_process'); const ver = execFileSync('npm', ['-v'], { encoding: 'utf8' }).trim(); const major = Number(ver.split('.')[0]); if (major !== 12) { console.error('Expected npm 12.x, got', ver); process.exit(1); }"
 
       - name: Install dependencies
         run: npm ci

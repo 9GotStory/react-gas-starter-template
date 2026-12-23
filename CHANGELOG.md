@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **npm 12 (ADR-0005):** the pinned npm moves from 11 to 12 (`engines`, `packageManager`, CI, and docs). Node.js 26 still bundles npm 11, so run `npm install -g npm@12` once before `npm ci`; CI installs the exact version named in `packageManager`. No dependency version changes.
+
 ### Fixed
 
 - **`@google/clasp` transitive advisories (development only):** a root `overrides` entry replaces the exactly pinned `gaxios@7.1.3` copies with `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. The override applies only to requests that accept 7.1.3, so a dependency asking for `gaxios` 8 is not held back. Also refreshed the locked `hono` to 4.13.28 (GHSA-fchq-xxfc-3c5m). The unpatched `zod` 3.x advisory in `@google/clasp` is tracked in #37.

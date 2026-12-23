@@ -33,7 +33,7 @@ For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fi
 
 ## Verification Gate (Required)
 
-Runtime is pinned to **Node.js 26 Active LTS** (`.nvmrc`) and **npm 11** (`engines` / `packageManager`). Run from the repository root:
+Runtime is pinned to **Node.js 26 Active LTS** (`.nvmrc`) and **npm 12** (`engines` / `packageManager`; Node.js 26 bundles npm 11, so install it once with `npm install -g npm@12`). Run from the repository root:
 
 ```bash
 npm run verify

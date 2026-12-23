@@ -12,7 +12,7 @@ GitHub Base Template Repository แบบ Monorepo สำหรับสร้�
 ## Tech Stack & Tooling
 
 - **Runtime:**
-  - **Node.js 26 Active LTS + npm 11** ตรึงเวอร์ชันตรงกันทุกจุดผ่าน `.nvmrc`, `engines` และ `packageManager` ใน `package.json` (ADR-0005)
+  - **Node.js 26 Active LTS + npm 12** ตรึงเวอร์ชันตรงกันทุกจุดผ่าน `.nvmrc`, `engines` และ `packageManager` ใน `package.json` (ADR-0005)
 
 - **Frontend (`frontend/`):**
   - **React 19 + Vite 8 + TypeScript + Tailwind CSS v4**
@@ -30,7 +30,7 @@ GitHub Base Template Repository แบบ Monorepo สำหรับสร้�
 - **Quality & Verification:**
   - **Vitest** (ครอบคลุม `frontend/` แบบ `jsdom` + Testing Library, `backend/` แบบ `node` offline และ Cross-Workspace API Contract Tests ใน `tests/contract/api.contract.test.ts` ที่เชื่อม `gasClient` เข้ากับ `doGet`/`doPost` โดยตรงในหน่วยความจำตาม ADR-0001) + **ESLint** + **Prettier** + **TypeScript (`tsc --noEmit`)** + **Vite build + esbuild GAS bundle**
   - **Automated Playwright E2E & Accessibility (`npm run test:e2e`, Core — ADR-0004):** รัน `@playwright/test` + `@axe-core/playwright` แบบ offline กับ production bundle ที่ build แยกไว้ใน `frontend/dist-e2e/` (ชี้ mock API path จึงไม่เขียนทับ `frontend/dist/` ที่ใช้ deploy จริง) ผ่าน `vite preview` โดย intercept เฉพาะ HTTP boundary (`page.route()`) ด้วย shared plain `Item` fixtures (`tests/fixtures/items.ts`) เพื่อทดสอบ list/create, การคงเลขศูนย์นำหน้า (`00123`), client/server validation, HTTP 200 HTML (`NON_JSON_RESPONSE`), responsive desktop/mobile, การไม่หลุดของ dev mock middleware ใน production bundle และการสแกน WCAG 2.2 AA ด้วย Axe (รองรับ `PLAYWRIGHT_SKIP_BUILD=1` สำหรับรันกับ bundle ใน `frontend/dist-e2e/` ที่ build มาแล้ว เช่น artifact ใน CI) _(หมายเหตุ: ผลผ่านจาก Axe เป็น minimum automated gate เท่านั้น ไม่เท่ากับการผ่าน WCAG 2.2 AA ครบถ้วน ยังต้องตรวจ keyboard/focus/semantic ด้วยมือเพิ่มเติม)_
-  - **GitHub Actions Offline CI & Dependabot (ADR-0005, ADR-0006):** `.github/workflows/ci.yml` รันอัตโนมัติบน `push` เข้า `main` และทุก `pull_request` ด้วยสิทธิ์ขั้นต่ำ `contents: read`, ยกเลิกรันค้างของ PR เดิมอัตโนมัติ (`concurrency`), ตรึง Node.js 26 Active LTS / npm 11 จาก `.nvmrc` และบังคับ 2 merge-gate jobs แบบ offline 100% (ไม่ใช้ GAS secrets หรือ live network calls): `quality` (`npm ci`, `npm run check`, production builds, `verify:gas-bundle` และ upload `frontend-dist`) ส่งต่อให้ `e2e` (download `frontend-dist`, cache Chromium และรัน Playwright E2E + responsive + WCAG 2.2 AA Axe) พร้อม `.github/dependabot.yml` แยกกลุ่มอัปเดตรายสัปดาห์และ PR/Issue templates ที่สอดคล้องกับ GitHub Flow และ GitHub Issues
+  - **GitHub Actions Offline CI & Dependabot (ADR-0005, ADR-0006):** `.github/workflows/ci.yml` รันอัตโนมัติบน `push` เข้า `main` และทุก `pull_request` ด้วยสิทธิ์ขั้นต่ำ `contents: read`, ยกเลิกรันค้างของ PR เดิมอัตโนมัติ (`concurrency`), ตรึง Node.js 26 Active LTS จาก `.nvmrc` และ npm 12 จาก `packageManager` และบังคับ 2 merge-gate jobs แบบ offline 100% (ไม่ใช้ GAS secrets หรือ live network calls): `quality` (`npm ci`, `npm run check`, production builds, `verify:gas-bundle` และ upload `frontend-dist`) ส่งต่อให้ `e2e` (download `frontend-dist`, cache Chromium และรัน Playwright E2E + responsive + WCAG 2.2 AA Axe) พร้อม `.github/dependabot.yml` แยกกลุ่มอัปเดตรายสัปดาห์และ PR/Issue templates ที่สอดคล้องกับ GitHub Flow และ GitHub Issues
   - **Interactive Browser QA ด้วย Host-Level `playwright-cli` (แยกจาก Automated E2E):** ใช้ `playwright-cli` ระดับเครื่องสำหรับตรวจ UI/DOM เชิงโต้ตอบ โดยไม่ติดตั้ง CLI ซ้ำเป็น local devDependency ในโปรเจกต์
     - **ใน Base Template (Offline):** ใช้ Dev-Only Mock API (`npm run dev`) ทดสอบ UI, Responsive และ manual WCAG 2.2 AA keyboard/focus interactions โดยไม่ต้องเชื่อมต่อ GAS จริง
     - **ใน `Connected Project` ที่เชื่อมต่อ GAS จริงแล้วเท่านั้น:** ทดสอบ CORS, HTTP `302` redirect ไป `script.googleusercontent.com` และการอ่าน JSON Response ผ่าน Browser จริงก่อนสรุปว่าใช้งานได้
@@ -44,7 +44,7 @@ GitHub Base Template Repository แบบ Monorepo สำหรับสร้�
 
 Base Template ตั้งใจคงเฉพาะ **Core** เท่านั้นและ **ไม่ติดตั้งไลบรารีระดับ Optional ล่วงหน้า** เพื่อให้ GAS bundle เล็กและ cold-start เร็ว (ดูตารางเกณฑ์การเลือกใช้ฉบับเต็มใน [`CODING_STANDARDS.md`](CODING_STANDARDS.md)):
 
-- **Core (ติดตั้งพร้อมใช้):** Stack หลัก (`React 19`, `Vite 8`, `Tailwind v4`, `TanStack Query v5`, `TypeScript + esbuild + @google/clasp v3`), Runtime Pinning (`Node.js 26 Active LTS + npm 11`), Engineering Quality Baseline, Security & Data Integrity Baseline และ Global-First Multi-Agent Governance (`AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow.md`, `docs/agents/`, `ADR-0008`)
+- **Core (ติดตั้งพร้อมใช้):** Stack หลัก (`React 19`, `Vite 8`, `Tailwind v4`, `TanStack Query v5`, `TypeScript + esbuild + @google/clasp v3`), Runtime Pinning (`Node.js 26 Active LTS + npm 12`), Engineering Quality Baseline, Security & Data Integrity Baseline และ Global-First Multi-Agent Governance (`AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow.md`, `docs/agents/`, `ADR-0008`)
 - **Optional (ไม่ได้ติดตั้งล่วงหน้าใน Base Template — เพิ่มเฉพาะเมื่อ Spec ต้องการ):** Zod v4 (`zod/mini` + `config({ jitless: true })` สำหรับ GAS V8), React Router, shadcn/ui, Lucide React, React Hook Form, TanStack Table, Recharts (ค่าเริ่มต้นสำหรับงานกราฟทั่วไป) / Apache ECharts (ชุดข้อมูลขนาดใหญ่), **Server-Side Idempotency** _(Optional ใน Base Template แต่ **บังคับใช้** ใน `Connected Project` ที่มี transactional/non-duplicable writes ด้วย `requestId` ภายใน `LockService` และเก็บ durable key ใน Google Sheet โดยไม่พึ่ง `CacheService` อย่างเดียว)_ และ Pagination / Batch Chunking
 - **Project-Specific:** Authentication / Authorization (ไม่มี placeholder auth ใน Base Template; ADR-0003 — Base Template มีเฉพาะเส้นทางอ่านผ่าน `POST` ที่ Authenticated Read ต้องใช้ และข้อบังคับใน ADR-0009) และ domain/external integrations ตามความต้องการธุรกิจ
 - **Manual Release Acceptance Gates (นอกเหนือจาก automated gate):** ผลผ่านของ `@axe-core/playwright` เป็นเพียง minimum automated gate — ก่อนปล่อย release จริงต้องตรวจ keyboard/focus/semantic accessibility ด้วยมือตาม WCAG 2.2 AA และยืนยัน Live Instruction Discovery จริงใน **Antigravity**, **Claude Code** และ **OpenAI Codex CLI**
@@ -68,10 +68,10 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 │   │   ├── bug_report.md            # เทมเพลตแจ้งบั๊ก (ติดป้าย needs-triage อัตโนมัติ)
 │   │   └── feature_request.md       # เทมเพลตเสนอฟีเจอร์ (เสริมไม่ซ้ำกับ /to-spec และ /to-tickets)
 │   └── workflows/
-│       └── ci.yml                   # Offline CI merge gates: quality -> e2e (Node 26 LTS / npm 11, artifact handoff)
+│       └── ci.yml                   # Offline CI merge gates: quality -> e2e (Node 26 LTS / npm 12, artifact handoff)
 ├── .gitignore                       # ดัก .env*, .clasp*.json (คง .clasp.json.example), .clasprc.json, .scratch/, .impeccable/, .playwright-cli/, dist/, dist-e2e/
 ├── .nvmrc                           # ตรึง Node.js 26 Active LTS
-├── package.json                     # Root workspaces, engines/packageManager (Node 26 / npm 11) & scripts
+├── package.json                     # Root workspaces, engines/packageManager (Node 26 / npm 12) & scripts
 ├── playwright.config.ts             # Playwright E2E config รันกับ production bundle (vite preview)
 ├── vitest.config.ts                 # Root Vitest projects config (frontend + backend + contract + tooling)
 ├── scripts/
@@ -150,8 +150,9 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 ### ขั้นที่ 1: ติดตั้งและเช็กโปรเจกต์
 
 1. กด **Use this template → Create a new repository** บน GitHub แล้ว clone ลงเครื่อง
-2. ติดตั้ง dependencies ทั้ง monorepo (รวม `@google/clasp` v3 และ `esbuild` ใน `backend/`):
+2. ติดตั้ง npm 12 (ครั้งแรกครั้งเดียว เพราะ Node.js 26 มาพร้อม npm 11) แล้วติดตั้ง dependencies ทั้ง monorepo (รวม `@google/clasp` v3 และ `esbuild` ใน `backend/`):
    ```bash
+   npm install -g npm@12
    npm ci
    ```
 3. _(พัฒนาแบบ Offline ทันที)_ รัน `npm run dev` ได้เลยโดยยังไม่ต้องสร้าง `frontend/.env` ระบบจะเปิด dev-only mock API ที่ `/api/gas` อัตโนมัติ หรือเมื่อพร้อมเชื่อม GAS จริงให้คัดลอกไฟล์ตัวอย่าง (ถูกดักใน `.gitignore` แล้ว — ส่วน `backend/.clasp.json` ให้จัดการในขั้นที่ 2):
@@ -376,7 +377,7 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 
 ### 1. Offline CI Merge Gates (`.github/workflows/ci.yml`, ADR-0005 & ADR-0006)
 
-- **Triggers & Safety:** รันอัตโนมัติบน `push` ไปยัง `main` และทุก `pull_request` โดยจำกัดสิทธิ์ไว้ที่ `permissions: contents: read`, ยกเลิกรันเก่าที่ซ้ำซ้อนเฉพาะใน `pull_request` (ไม่ยกเลิกรันบน `main`) และตรึง runtime ที่ **Node.js 26 Active LTS + npm 11** จาก `.nvmrc`
+- **Triggers & Safety:** รันอัตโนมัติบน `push` ไปยัง `main` และทุก `pull_request` โดยจำกัดสิทธิ์ไว้ที่ `permissions: contents: read`, ยกเลิกรันเก่าที่ซ้ำซ้อนเฉพาะใน `pull_request` (ไม่ยกเลิกรันบน `main`) และตรึง runtime ที่ **Node.js 26 Active LTS** จาก `.nvmrc` และ **npm 12** จาก `packageManager`
 - **Two Required Merge-Gate Jobs (100% Offline, Zero GAS Secrets):**
   1. `quality`: รัน `npm ci`, `npm run check` (รวม `typecheck`, `lint`, `format:check` และ `test`), `VITE_GAS_API_URL=/api/gas npm run build`, `npm run verify:gas-bundle` แล้ว upload production bundle เป็น artifact `frontend-dist`
   2. `e2e` (`needs: quality`): รัน `npm ci`, download artifact `frontend-dist` ลง `frontend/dist-e2e/`, cache และติดตั้ง Chromium (`~/.cache/ms-playwright`) แล้วรัน `PLAYWRIGHT_SKIP_BUILD=1 npm run test:e2e` เพื่อตรวจ E2E, responsive และ WCAG 2.2 AA Axe กับ production bundle จริงโดยไม่ build ซ้ำและไม่เรียก live GAS
