@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Quieter installs and builds:** `package.json` records the `esbuild` and `fsevents` install scripts as denied (`allowScripts`), so npm 12 no longer lists them after every install. The Vite and Vitest configs are now compatible with the `native` config loader that Vite plans to make its default (`"type": "module"` at the root and explicit `.ts` extensions in config imports), which removes its warning.
+
 ## [2.0.1] - 2026-12-23
 
 Development tooling only: the frontend and GAS backend behave as in 2.0.0. After updating, run `npm install -g npm@12` once, then `npm ci`.

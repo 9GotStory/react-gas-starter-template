@@ -4,7 +4,7 @@ import {
   createMockGasController,
   MOCK_GAS_API_PATH,
   type MockItemFixture,
-} from '../../tests/fixtures/items';
+} from '../../tests/fixtures/items.ts';
 
 export interface MockGasMiddlewareOptions {
   apiPath?: string;
