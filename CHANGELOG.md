@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`@google/clasp` transitive advisories (development only):** a root `overrides` entry replaces the exactly pinned `gaxios@7.1.3` copies with `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. The override applies only to requests that accept 7.1.3, so a dependency asking for `gaxios` 8 is not held back. Also refreshed the locked `hono` to 4.13.28 (GHSA-fchq-xxfc-3c5m). The unpatched `zod` 3.x advisory in `@google/clasp` is tracked in #37.
+- **`@google/clasp` transitive advisories (development only):** a root `overrides` entry replaces the exactly pinned `gaxios@7.1.3` copies with `^7.3.1`, which no longer depends on `rimraf`, so the vulnerable `glob` 10.x and `minimatch` 9.x copies leave the lockfile. The override applies only to requests that accept 7.1.3, so a dependency asking for `gaxios` 8 is not held back. Also refreshed the locked `hono` to 4.13.28 (GHSA-fchq-xxfc-3c5m). A second override gives `@google/clasp` `zod` 4 instead of the vulnerable 3.x (GHSA-mrhx-c7xc-m3w5, #37); it uses `zod` only for its MCP server tool schemas, which list and validate the same tools under both versions. `npm audit` now reports 0 vulnerabilities. Drop each override once `@google/clasp` no longer requests the affected version.
 
 ## [2.0.0] - 2026-12-22
 
