@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-26
+
+Major release because an existing `Connected Project` must act before its next deploy. The requests and responses between the frontend and the GAS backend are unchanged, so the two can be updated separately.
+
+1. Replace `npm run gas:push` and `npm run gas:deploy` with their `:staging` or `:prod` variants.
+2. If `backend/appsscript.json` lists OAuth scopes beyond Sheets, or opens `executionApi`, record the reviewed values in `GAS_APPROVED_OAUTH_SCOPES` / `GAS_APPROVED_EXECUTION_API_ACCESS` for each environment.
+3. If the backend logs its own context fields, add them to `LOG_CONTEXT_KEYS` in `backend/src/logger.ts`.
+4. Make sure `VITE_GAS_API_URL` is an `https://` URL or a relative path.
+
 ### Added
 
 - **Refused requests are logged:** the backend emits `gas.request.rejected` (`WARN`) for every `INVALID_ACTION`, `INVALID_JSON`, and `VALIDATION_ERROR` answer, with the error code and whitelisted action name only. The Security Review checklist now asks the same of `UNAUTHENTICATED` and `FORBIDDEN`.
