@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -757,6 +757,79 @@ describe('runGasDeployGuard — Slice 5: Web App access approval (ADR-0003)', ()
     }
 
     expect(claspCalls).toEqual([]);
+  });
+});
+
+describe('runGasDeployGuard — Slice 6: OAuth scopes and Execution API approval (ADR-0003)', () => {
+  const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+  const MAIL_SCOPE = 'https://mail.google.com/';
+
+  function pushToStaging(manifestOverrides, approvals = '') {
+    const rootDir = createWorkspaceFixture({
+      stagingEnv: `GAS_DEPLOYMENT_ID=\nSPREADSHEET_ID=sheet-staging-001\n${approvals}`,
+      distFiles: {
+        'Code.js': VALID_CODE,
+        'appsscript.json': JSON.stringify({ ...JSON.parse(VALID_MANIFEST), ...manifestOverrides }),
+      },
+    });
+    return runGasDeployGuard({
+      rootDir,
+      env: 'staging',
+      action: 'push',
+      dryRun: true,
+      runBuild: () => ({ ok: true, stdout: '', stderr: '' }),
+    });
+  }
+
+  it('refuses scopes beyond Sheets until every one of them is approved', async () => {
+    const manifest = { oauthScopes: [SHEETS_SCOPE, DRIVE_SCOPE, MAIL_SCOPE] };
+
+    for (const approvals of ['', `GAS_APPROVED_OAUTH_SCOPES=${DRIVE_SCOPE}\n`]) {
+      const result = await pushToStaging(manifest, approvals);
+      expect(result.ok).toBe(false);
+      const joined = result.errors.join('\n');
+      expect(joined).toContain(MAIL_SCOPE);
+      expect(joined).toMatch(/GAS_APPROVED_OAUTH_SCOPES/);
+      expect(joined).toMatch(/Security Review/);
+    }
+
+    const approved = await pushToStaging(
+      manifest,
+      `GAS_APPROVED_OAUTH_SCOPES="${DRIVE_SCOPE}, ${MAIL_SCOPE}"\n`,
+    );
+    expect(approved.ok).toBe(true);
+  });
+
+  it('refuses a manifest without oauthScopes, which would let Apps Script choose them', async () => {
+    const result = await pushToStaging({ oauthScopes: undefined });
+    expect(result.ok).toBe(false);
+    expect(result.errors.join('\n')).toMatch(/list oauthScopes explicitly/);
+  });
+
+  it('refuses an Execution API opened beyond MYSELF, which a Web App approval does not cover', async () => {
+    const manifest = { executionApi: { access: 'ANYONE' } };
+
+    const refused = await pushToStaging(manifest, 'GAS_APPROVED_WEBAPP_ACCESS=ANYONE\n');
+    expect(refused.ok).toBe(false);
+    expect(refused.errors.join('\n')).toMatch(/GAS_APPROVED_EXECUTION_API_ACCESS=ANYONE/);
+
+    const approved = await pushToStaging(manifest, 'GAS_APPROVED_EXECUTION_API_ACCESS=ANYONE\n');
+    expect(approved.ok).toBe(true);
+    expect((await pushToStaging({ executionApi: { access: 'MYSELF' } })).ok).toBe(true);
+  });
+});
+
+describe('npm scripts', () => {
+  it('never push or deploy to Apps Script without going through the deploy guard', () => {
+    for (const packageJson of ['package.json', 'backend/package.json']) {
+      const { scripts } = JSON.parse(readFileSync(join(repoRoot, packageJson), 'utf8'));
+      for (const [name, command] of Object.entries(scripts)) {
+        expect(command, `${packageJson} "${name}"`).not.toMatch(
+          /clasp\b.*\b(?:push|create-deployment|update-deployment|deploy|redeploy)\b/,
+        );
+      }
+    }
   });
 });
 

@@ -2,25 +2,36 @@ export type LogSeverity = 'INFO' | 'WARN' | 'ERROR';
 
 export type LogValue = string | number | boolean | null;
 
-export type LogContext = Record<string, LogValue | undefined>;
+/**
+ * The only context fields a log entry may carry. Anything else is dropped, so request data,
+ * tokens, PII, and Spreadsheet IDs cannot reach the logs under a harmless-looking key, and
+ * context can never overwrite `severity`, `timestamp`, or `event`. Before adding a field,
+ * make sure its values are chosen by the server and never copied from a request.
+ */
+const LOG_CONTEXT_KEYS = [
+  'handler',
+  'action',
+  'phase',
+  'errorCode',
+  'errorName',
+  'rowCount',
+] as const;
 
-const SENSITIVE_KEY_PATTERN =
-  /(secret|token|password|auth|cookie|credential|spreadsheet[_-]?id|api[_-]?key|email|phone|ssn|pii|payload|body)/i;
+export type LogContext = Partial<Record<(typeof LOG_CONTEXT_KEYS)[number], LogValue>>;
 
-function sanitizeContext(context: LogContext): Record<string, LogValue> {
-  const safe: Record<string, LogValue> = {};
-  for (const [key, value] of Object.entries(context)) {
-    if (value === undefined || SENSITIVE_KEY_PATTERN.test(key)) {
-      continue;
+function pickAllowedContext(context: LogContext): LogContext {
+  const allowed: LogContext = {};
+  for (const key of LOG_CONTEXT_KEYS) {
+    if (context[key] !== undefined) {
+      allowed[key] = context[key];
     }
-    safe[key] = value;
   }
-  return safe;
+  return allowed;
 }
 
 /**
  * Emits a structured JSON log entry compatible with GAS Cloud Logging (STACKDRIVER).
- * Excludes sensitive keys and never serializes secrets, tokens, PII, or raw Spreadsheet IDs.
+ * Only `LOG_CONTEXT_KEYS` are serialized: never secrets, tokens, PII, or raw Spreadsheet IDs.
  */
 export function logStructured(
   severity: LogSeverity,
@@ -31,7 +42,7 @@ export function logStructured(
     severity,
     timestamp: new Date().toISOString(),
     event,
-    ...sanitizeContext(context),
+    ...pickAllowedContext(context),
   };
 
   const line = JSON.stringify(entry);

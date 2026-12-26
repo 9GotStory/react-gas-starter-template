@@ -21,6 +21,7 @@ export const SERVER_ERROR_CODES = [
  * Canonical client-side error codes produced by `gasClient` at the HTTP/boundary seam.
  */
 export const CLIENT_ERROR_CODES = [
+  'CONFIG_INVALID',
   'TIMEOUT',
   'ABORTED',
   'NETWORK_ERROR',
@@ -82,6 +83,24 @@ export class GasApiError extends Error {
 
 const HTML_CONTENT_TYPE_REGEX = /\b(?:text\/html|application\/xhtml\+xml)\b/i;
 const ABSOLUTE_URL_SCHEME_REGEX = /^[a-zA-Z][a-zA-Z\d+\-.]*:/;
+const HTTPS_URL_REGEX = /^https:\/\//i;
+const PROTOCOL_RELATIVE_URL_REGEX = /^[\\/]{2}/;
+
+/**
+ * Accepts only `https://` URLs and same-origin relative paths. Request bodies carry the
+ * caller's token in a `Connected Project` (ADR-0003), so they must never leave over plain HTTP.
+ */
+function assertSecureApiUrl(url: string): string {
+  const isRelativePath =
+    !ABSOLUTE_URL_SCHEME_REGEX.test(url) && !PROTOCOL_RELATIVE_URL_REGEX.test(url);
+  if (!isRelativePath && !HTTPS_URL_REGEX.test(url)) {
+    throw new GasApiError(
+      'CONFIG_INVALID',
+      'GAS API URL must start with https:// or be a relative path',
+    );
+  }
+  return url;
+}
 
 function resolveApiUrl(explicitUrl?: string): string {
   if (explicitUrl !== undefined) {
@@ -89,14 +108,14 @@ function resolveApiUrl(explicitUrl?: string): string {
     if (!trimmed) {
       throw new GasApiError('CONFIG_MISSING', 'GAS API URL must be a non-empty string');
     }
-    return trimmed;
+    return assertSecureApiUrl(trimmed);
   }
 
   const envUrl = import.meta.env.VITE_GAS_API_URL;
   if (typeof envUrl !== 'string' || !envUrl.trim()) {
     throw new GasApiError('CONFIG_MISSING', 'VITE_GAS_API_URL is not configured');
   }
-  return envUrl.trim();
+  return assertSecureApiUrl(envUrl.trim());
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

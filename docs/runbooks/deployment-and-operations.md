@@ -70,9 +70,10 @@ Before **any** deployment that changes `webapp.access` to `"ANYONE_ANONYMOUS"` (
 - [ ] **`Authenticated Reads` are `doPost` read actions (ADR-0009):** every read of non-public data is a `POST` action, and none of that data is also reachable through `doGet`. Anything still served by `doGet` is a `Public Read` that is safe for anyone who can reach the Web App.
 - [ ] **Token position and verification order:** the token is a top-level `token` field of the `POST` body beside `action` and `payload` (never inside `payload`), and it is verified together with action/role authorization after body-size, JSON, and action-whitelist validation and before the Spreadsheet is opened.
 - [ ] **Auth failure envelopes:** a missing, invalid, or expired token returns `UNAUTHENTICATED`; a valid token without permission for the action returns `FORBIDDEN`. Add both codes to the backend and frontend canonical error-code lists together so the contract test keeps them aligned.
+- [ ] **Auth failures are logged:** every `UNAUTHENTICATED` and `FORBIDDEN` answer emits `gas.request.rejected` with its `errorCode` and `action`, and never the token, its claims, or the caller's email.
 - [ ] **Frontend token hygiene:** the token never appears in a TanStack Query `queryKey`, a URL, a `VITE_*` variable, or a log, and the whole query cache is cleared on sign-out or user switch (`staleTime` is 5 minutes).
 - [ ] **Per-environment access approval recorded:** only after the review above, set `GAS_APPROVED_WEBAPP_ACCESS=ANYONE_ANONYMOUS` in that environment's gitignored `backend/.env.staging` / `backend/.env.prod`. `scripts/gas-deploy.mjs` refuses to push or deploy (including `--dry-run`) any built manifest whose `webapp.access` is wider than `MYSELF` without the exact matching approval, and a Staging approval never covers Production.
-- [ ] **Least-privilege scopes:** confirm `backend/appsscript.json` requests only the minimum `oauthScopes` needed.
+- [ ] **Least-privilege scopes:** confirm `backend/appsscript.json` requests only the minimum `oauthScopes` needed. The deploy guard refuses a manifest without `oauthScopes`, any scope beyond Sheets not listed in `GAS_APPROVED_OAUTH_SCOPES`, and an `executionApi.access` wider than `MYSELF` that does not match `GAS_APPROVED_EXECUTION_API_ACCESS` (both recorded per environment, like the Web App approval).
 - [ ] **Server-side idempotency (transactional `Connected Projects`):** for transactional, financial, inventory, or non-duplicable writes, confirm a caller-supplied `requestId` is verified inside `LockService.getScriptLock()` against a durable Google Sheet key (never `CacheService` alone; see `CODING_STANDARDS.md` `[SEC-5]`).
 - [ ] **Real-browser verification (Staging):** verify in a real browser (host-level `playwright-cli`) that cross-origin requests follow the HTTP `302` redirect to `script.googleusercontent.com` and return valid JSON (not a Google Sign-In HTML page / `NON_JSON_RESPONSE`). The credential-free `Public Read` `/exec?action=ping` returns `{ "ok": true, "data": { "status": "ok" } }` and is the safe first probe; then verify one `POST` read action with a real token.
 
@@ -140,7 +141,7 @@ When Production requires an urgent fix while `main` already contains unreleased 
 2. Strict config validation (`srcDir: "dist"`, non-placeholder IDs) and Staging vs. Production distinctness for `scriptId`, `deploymentId`, and `SPREADSHEET_ID`.
 3. Clean Git working tree + valid SemVer `--version` + explicit confirmation (`DEPLOY PROD <version>`) for Production.
 4. Full production build (`npm run build`) and offline GAS bundle verification (`verifyGasBundle` checking `Code.js`, `appsscript.json`, global `doGet`/`doPost`, and size budget).
-5. Web App access approval: a built manifest `webapp.access` wider than `MYSELF` must match the target environment's `GAS_APPROVED_WEBAPP_ACCESS` (see [Section 3](#3-pre-deploy-security-review-gate-adr-0003)).
+5. Manifest approval: a built manifest `webapp.access` or `executionApi.access` wider than `MYSELF`, or an OAuth scope beyond Sheets, must match the target environment's `GAS_APPROVED_*` entries (see [Section 3](#3-pre-deploy-security-review-gate-adr-0003)).
 6. Immutable versioned rollout via `clasp -P <env-config>`:
    - `clasp -P .clasp.<env>.json push -f`
    - `clasp -P .clasp.<env>.json --json create-version "<version> (<shortSha>)"`
@@ -204,17 +205,18 @@ Before every Production schema migration, backfill, or risky release:
 
 ## 10. Cloud Logging & Production Diagnostics
 
-`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/logger.ts` emits one JSON line per event through `console.log` / `console.warn` / `console.error`, while dropping secrets, tokens, PII, request payloads, and raw `SPREADSHEET_ID` values.
+`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/logger.ts` emits one JSON line per event through `console.log` / `console.warn` / `console.error`, writing only the context fields allowlisted in that file, so secrets, tokens, PII, request payloads, and raw `SPREADSHEET_ID` values never reach the logs.
 
 Each line carries `severity` (`INFO` / `WARN` / `ERROR`), `timestamp`, `event`, and context such as `handler` (`doGet` / `doPost`), `action`, `phase`, `errorCode`, `errorName`, and `rowCount`:
 
-| `event`              | Severity | Emitted when                                                                |
-| -------------------- | -------- | --------------------------------------------------------------------------- |
-| `gas.item.created`   | `INFO`   | `doPost` wrote an `Item` row                                                |
-| `gas.config.missing` | `WARN`   | `SPREADSHEET_ID` is unset (`errorCode: CONFIG_MISSING`)                     |
-| `gas.schema.error`   | `WARN`   | Sheet headers are invalid (`errorCode: SCHEMA_ERROR`)                       |
-| `gas.lock.timeout`   | `WARN`   | `LockService.tryLock()` timed out (`errorCode: LOCK_TIMEOUT`)               |
-| `gas.request.error`  | `ERROR`  | Unhandled exception (`errorCode: INTERNAL_ERROR`, with `phase`/`errorName`) |
+| `event`                | Severity | Emitted when                                                                                                                                |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gas.item.created`     | `INFO`   | `doPost` wrote an `Item` row                                                                                                                |
+| `gas.request.rejected` | `WARN`   | A request was refused (`INVALID_ACTION`, `INVALID_JSON`, `VALIDATION_ERROR`); a burst suggests probing or a client/backend version mismatch |
+| `gas.config.missing`   | `WARN`   | `SPREADSHEET_ID` is unset (`errorCode: CONFIG_MISSING`)                                                                                     |
+| `gas.schema.error`     | `WARN`   | Sheet headers are invalid (`errorCode: SCHEMA_ERROR`)                                                                                       |
+| `gas.lock.timeout`     | `WARN`   | `LockService.tryLock()` timed out (`errorCode: LOCK_TIMEOUT`)                                                                               |
+| `gas.request.error`    | `ERROR`  | Unhandled exception (`errorCode: INTERNAL_ERROR`, with `phase`/`errorName`)                                                                 |
 
 ### Inspecting Logs
 
@@ -231,6 +233,7 @@ Each line carries `severity` (`INFO` / `WARN` / `ERROR`), `timestamp`, `event`, 
 | Error Code          | Likely Cause                                                                                                                                                       | Immediate Action                                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CONFIG_MISSING`    | `SPREADSHEET_ID` missing in Apps Script Project Properties, or the frontend bundle was built without `VITE_GAS_API_URL` (raised in the browser before any request) | Set `SPREADSHEET_ID` in Project Settings → Script Properties for that environment (ADR-0002); for the browser case, rebuild the frontend with `VITE_GAS_API_URL` set. |
+| `CONFIG_INVALID`    | `VITE_GAS_API_URL` is neither an `https://` URL nor a relative path (raised in the browser before any request)                                                     | Rebuild the frontend with the `https://` Web App `/exec` URL.                                                                                                         |
 | `SCHEMA_ERROR`      | A required header (`id`, `code`, `name`, `createdAt`) is missing or renamed in row 1; column order does not matter                                                 | Inspect sheet header row against `GLOSSARY.md` / `sheetsLogic.ts`; fix header without overwriting data rows.                                                          |
 | `LOCK_TIMEOUT`      | Concurrent writes exceeded `LockService.tryLock()` window                                                                                                          | Check Cloud Logging for slow executions or quota spikes; confirm batch I/O (`[GAS-1]`) and `finally` unlock.                                                          |
 | `NON_JSON_RESPONSE` | HTTP 200 HTML returned (usually Google Sign-In or Apps Script error page)                                                                                          | Verify Web App deployment access/auth policy (ADR-0003), `/exec` URL, and `302` redirect in browser.                                                                  |

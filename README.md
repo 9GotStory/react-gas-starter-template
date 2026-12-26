@@ -201,7 +201,7 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
      cp backend/.env.example backend/.env.staging
      cp backend/.env.example backend/.env.prod
      ```
-   - หาก `backend/appsscript.json` เปิด `webapp.access` กว้างกว่า `MYSELF` (เช่น `ANYONE_ANONYMOUS`) คำสั่ง `gas:push:*` / `gas:deploy:*` จะปฏิเสธจนกว่าจะบันทึก `GAS_APPROVED_WEBAPP_ACCESS=<ระดับที่ผ่าน Security Review แล้ว>` ใน `backend/.env.staging` / `backend/.env.prod` ของ environment นั้น (อนุมัติแยกกัน Staging ไม่ครอบคลุม Production)
+   - หาก `backend/appsscript.json` เปิด `webapp.access` กว้างกว่า `MYSELF` (เช่น `ANYONE_ANONYMOUS`) คำสั่ง `gas:push:*` / `gas:deploy:*` จะปฏิเสธจนกว่าจะบันทึก `GAS_APPROVED_WEBAPP_ACCESS=<ระดับที่ผ่าน Security Review แล้ว>` ใน `backend/.env.staging` / `backend/.env.prod` ของ environment นั้น (อนุมัติแยกกัน Staging ไม่ครอบคลุม Production) เช่นเดียวกับ `oauthScopes` ที่เกินกว่า scope ของ Sheets (`GAS_APPROVED_OAUTH_SCOPES`) และ `executionApi.access` ที่กว้างกว่า `MYSELF` (`GAS_APPROVED_EXECUTION_API_ACCESS`)
    - ตั้งค่า `scriptId`, `GAS_DEPLOYMENT_ID` และ `SPREADSHEET_ID` ให้ **ไม่ซ้ำกันเด็ดขาด** ระหว่าง Staging และ Production (หลัง bootstrap `create-deployment` ครั้งแรก) แล้วใช้คำสั่งแบบ immutable versioned deployment (`build` → `verify:gas-bundle` → `clasp -P ... push` → `create-version` → `update-deployment` เพื่อคง `/exec` URL เดิม):
      ```bash
      # ทดสอบ pre-flight guard ก่อน push จริง (--dry-run)
@@ -214,7 +214,7 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
      npm run gas:deploy:prod -- --version v1.0.0
      ```
    - อ่านขั้นตอนเต็มสำหรับ Security Review (`ANYONE_ANONYMOUS`), Release Candidate parity, Tag-based Hotfix, Safe Rollback (ห้าม auto-restore Google Sheet), Expand–Contract Schema Migration, Pre-deploy Snapshot และ Cloud Logging ได้ที่ [`docs/runbooks/deployment-and-operations.md`](docs/runbooks/deployment-and-operations.md)
-   - _(สำหรับโปรเจกต์ทดลองเดี่ยวแบบเร็ว คำสั่ง `npm run gas:deploy` / `npm run gas:push` แบบ `.clasp.json` เดี่ยวยังคงใช้งานได้ตามเดิม)_
+   - _(ไม่มีคำสั่ง push/deploy แบบ `.clasp.json` เดี่ยวที่ข้าม guard โปรเจกต์ทดลองเดี่ยวให้ตั้งเฉพาะ Staging แล้วใช้ `gas:push:staging` / `gas:deploy:staging`)_
 6. เปิด Apps Script Editor เพื่อตรวจสอบสิทธิ์ Deployment, **ตั้งค่า `SPREADSHEET_ID` ใน Project Settings → Script Properties (บังคับสำหรับทุก Deployment ตาม ADR-0002 — ไม่มี `getActiveSpreadsheet()` fallback และจะคืน `CONFIG_MISSING` หากไม่ตั้งค่า)** และคัดลอก Web App `/exec` URL ไปใส่ใน `frontend/.env` (`VITE_GAS_API_URL`):
    ```bash
    npm run gas:open
@@ -360,14 +360,12 @@ Template นี้ตั้งค่าชุดสกิล Matt Pocock ไว�
 | `npm run gas:status`                    | `clasp show-file-status`                                       | แสดงรายการไฟล์ใน `dist/` ที่ `clasp` track สำหรับการ push (single-env)                                                                                                                   |
 | `npm run gas:status:staging`            | `clasp -P .clasp.staging.json show-file-status`                | แสดงรายการไฟล์ที่ `clasp -P` track สำหรับ Staging                                                                                                                                        |
 | `npm run gas:status:prod`               | `clasp -P .clasp.prod.json show-file-status`                   | แสดงรายการไฟล์ที่ `clasp -P` track สำหรับ Production                                                                                                                                     |
-| `npm run gas:push`                      | `npm run build && clasp push`                                  | Build `backend/dist/` แล้วอัปโหลดขึ้น Google Apps Script (single-env)                                                                                                                    |
 | `npm run gas:push:staging`              | `node ../scripts/gas-deploy.mjs --env staging --action push`   | Guarded `clasp -P` push ขึ้น Staging (บังคับ build + `verify:gas-bundle` + ตรวจ `GAS_APPROVED_WEBAPP_ACCESS` เมื่อ manifest เปิดกว้างกว่า `MYSELF` + ตรวจชน ID กับ Prod; รองรับ `-- --dry-run`) |
 | `npm run gas:push:prod`                 | `node ../scripts/gas-deploy.mjs --env prod --action push`      | Guarded `clasp -P` push ขึ้น Production (เพิ่ม clean Git tree + block CI + ยืนยัน `PUSH PROD`)                                                                                             |
 | `npm run gas:pull`                      | `clasp pull`                                                   | ดึงไฟล์ล่าสุดจาก Google Apps Script                                                                                                                                                      |
 | `npm run gas:open`                      | `clasp open-script`                                            | เปิดโปรเจกต์ใน Apps Script Editor บนเบราว์เซอร์ (single-env)                                                                                                                             |
 | `npm run gas:open:staging`              | `clasp -P .clasp.staging.json open-script`                     | เปิดโปรเจกต์ Staging ใน Apps Script Editor                                                                                                                                             |
 | `npm run gas:open:prod`                 | `clasp -P .clasp.prod.json open-script`                        | เปิดโปรเจกต์ Production ใน Apps Script Editor                                                                                                                                          |
-| `npm run gas:deploy`                    | `npm run build && clasp push && clasp create-deployment`       | Build, push และสร้าง Web App deployment ใหม่ (single-env)                                                                                                                              |
 | `npm run gas:deploy:staging`            | `node ../scripts/gas-deploy.mjs --env staging --action deploy` | Guarded immutable versioned deploy ขึ้น Staging (`push` → `create-version` → `update-deployment` ด้วย `clasp -P`)                                                                       |
 | `npm run gas:deploy:prod`               | `node ../scripts/gas-deploy.mjs --env prod --action deploy`    | Guarded immutable versioned deploy ขึ้น Production (บังคับ distinct IDs, clean Git, SemVer `--version`, block CI และยืนยันชัดเจน)                                                           |
 
