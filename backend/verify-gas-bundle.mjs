@@ -27,7 +27,35 @@ function failureResult(errors, maxBytes) {
     bundleBytes: 0,
     maxBytes,
     webappAccess: null,
+    executionApiAccess: null,
+    oauthScopes: null,
   };
+}
+
+/** Reads `manifest[section].access`: `null` when the section is absent, an error when it is unusable. */
+function readAccessLevel(manifest, section, errors) {
+  if (manifest[section] === undefined) {
+    return null;
+  }
+  const access = manifest[section]?.access;
+  if (typeof access !== 'string' || access.trim() === '') {
+    errors.push(`Invalid appsscript.json: ${section}.access must be a non-empty string`);
+    return null;
+  }
+  return access.trim();
+}
+
+/** Reads `oauthScopes`: `null` when absent, which lets Apps Script pick scopes on its own. */
+function readOauthScopes(manifest, errors) {
+  const { oauthScopes } = manifest;
+  if (oauthScopes === undefined) {
+    return null;
+  }
+  if (!Array.isArray(oauthScopes) || oauthScopes.some((scope) => typeof scope !== 'string')) {
+    errors.push('Invalid appsscript.json: oauthScopes must be an array of strings');
+    return null;
+  }
+  return oauthScopes.map((scope) => scope.trim());
 }
 
 function hasTopLevelFunctionDeclaration(source, name) {
@@ -72,13 +100,17 @@ export function verifyGasBundle({
 
   const manifestPath = join(distDir, 'appsscript.json');
   let webappAccess = null;
+  let executionApiAccess = null;
+  let oauthScopes = null;
   if (isRegularFile(manifestPath)) {
     try {
       const parsed = JSON.parse(readFileSync(manifestPath, 'utf8'));
       if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         errors.push('Invalid appsscript.json: expected a JSON object');
-      } else if (typeof parsed.webapp?.access === 'string') {
-        webappAccess = parsed.webapp.access.trim();
+      } else {
+        webappAccess = readAccessLevel(parsed, 'webapp', errors);
+        executionApiAccess = readAccessLevel(parsed, 'executionApi', errors);
+        oauthScopes = readOauthScopes(parsed, errors);
       }
     } catch (err) {
       errors.push(`Invalid appsscript.json: ${formatError(err)}`);
@@ -126,6 +158,8 @@ export function verifyGasBundle({
     bundleBytes: codeSize,
     maxBytes,
     webappAccess,
+    executionApiAccess,
+    oauthScopes,
   };
 }
 

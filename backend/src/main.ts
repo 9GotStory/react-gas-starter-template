@@ -12,6 +12,7 @@ import {
   validateCreateItemPayload,
   validateRequestBodySize,
   type ApiEnvelope,
+  type BackendErrorCode,
   type ItemRecord,
 } from './sheetsLogic';
 
@@ -75,6 +76,21 @@ function jsonResponse<T>(payload: ApiEnvelope<T>): GoogleAppsScript.Content.Text
   );
 }
 
+/**
+ * Answers a request refused before any work was done, and records that it happened.
+ * Logs only the canonical code and a whitelisted action name (`unknown` otherwise),
+ * never the caller-supplied action, message, or body.
+ */
+function rejectRequest(
+  handler: 'doGet' | 'doPost',
+  action: string,
+  errorCode: BackendErrorCode,
+  message: string,
+): GoogleAppsScript.Content.TextOutput {
+  logWarn('gas.request.rejected', { handler, action, errorCode });
+  return jsonResponse(errorEnvelope(errorCode, message));
+}
+
 function missingConfigResponse(action: string): GoogleAppsScript.Content.TextOutput {
   logWarn('gas.config.missing', {
     handler: 'doPost',
@@ -118,7 +134,7 @@ function handleUnexpectedError(
  */
 export function doGet(e?: GoogleAppsScript.Events.DoGet): GoogleAppsScript.Content.TextOutput {
   if (e?.parameter?.action !== 'ping') {
-    return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported GET action'));
+    return rejectRequest('doGet', 'unknown', 'INVALID_ACTION', 'Unsupported GET action');
   }
 
   return jsonResponse(okEnvelope({ status: 'ok' as const }));
@@ -156,12 +172,12 @@ function createItem(trace: RequestTrace, payload: unknown): GoogleAppsScript.Con
   trace.phase = 'validatePayload';
   const validation = validateCreateItemPayload(payload);
   if (!validation.ok) {
-    return jsonResponse(errorEnvelope('VALIDATION_ERROR', validation.error));
+    return rejectRequest('doPost', 'createItem', 'VALIDATION_ERROR', validation.error);
   }
 
   const batchCheck = validateBatchWriteRows([validation.value]);
   if (!batchCheck.ok) {
-    return jsonResponse(errorEnvelope('VALIDATION_ERROR', batchCheck.error));
+    return rejectRequest('doPost', 'createItem', 'VALIDATION_ERROR', batchCheck.error);
   }
 
   trace.phase = 'loadConfig';
@@ -261,23 +277,23 @@ export function doPost(e?: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Con
   try {
     const bodyCheck = validateRequestBodySize(e?.postData?.contents ?? '');
     if (!bodyCheck.ok) {
-      return jsonResponse(errorEnvelope('VALIDATION_ERROR', bodyCheck.error));
+      return rejectRequest('doPost', safeAction, 'VALIDATION_ERROR', bodyCheck.error);
     }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(bodyCheck.value);
     } catch {
-      return jsonResponse(errorEnvelope('INVALID_JSON', 'Request body must be valid JSON'));
+      return rejectRequest('doPost', safeAction, 'INVALID_JSON', 'Request body must be valid JSON');
     }
 
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported POST action'));
+      return rejectRequest('doPost', safeAction, 'INVALID_ACTION', 'Unsupported POST action');
     }
 
     const request = parsed as Record<string, unknown>;
     if (!isPostAction(request.action)) {
-      return jsonResponse(errorEnvelope('INVALID_ACTION', 'Unsupported POST action'));
+      return rejectRequest('doPost', safeAction, 'INVALID_ACTION', 'Unsupported POST action');
     }
     safeAction = request.action;
 

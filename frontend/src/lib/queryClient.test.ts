@@ -70,6 +70,7 @@ describe('queryClient GAS-friendly defaults and selective retries', () => {
     ['ABORTED', new GasApiError('ABORTED', 'Request was aborted')],
     ['VALIDATION_ERROR', new GasApiError('VALIDATION_ERROR', 'Invalid payload')],
     ['CONFIG_MISSING', new GasApiError('CONFIG_MISSING', 'Missing SPREADSHEET_ID')],
+    ['CONFIG_INVALID', new GasApiError('CONFIG_INVALID', 'Insecure API URL')],
     ['SCHEMA_ERROR', new GasApiError('SCHEMA_ERROR', 'Missing required sheet header: name')],
     ['INVALID_JSON', new GasApiError('INVALID_JSON', 'Invalid JSON')],
     ['INVALID_ACTION', new GasApiError('INVALID_ACTION', 'Unsupported action')],

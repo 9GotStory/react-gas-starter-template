@@ -84,6 +84,48 @@ describe('verifyGasBundle', () => {
     expect(cliRun.stdout).toMatch(/access=ANYONE_ANONYMOUS/);
   });
 
+  it('reports Execution API access and OAuth scopes, with null for sections the manifest omits', () => {
+    const manifest = JSON.parse(VALID_MANIFEST);
+    const verify = (overrides) =>
+      verifyGasBundle({
+        distDir: createFixtureDir({
+          'Code.js': VALID_CODE,
+          'appsscript.json': JSON.stringify({ ...manifest, ...overrides }),
+        }),
+      });
+
+    expect(verify({})).toMatchObject({
+      ok: true,
+      executionApiAccess: null,
+      oauthScopes: ['https://www.googleapis.com/auth/spreadsheets'],
+    });
+    expect(verify({ executionApi: { access: 'ANYONE' } }).executionApiAccess).toBe('ANYONE');
+    expect(verify({ oauthScopes: undefined })).toMatchObject({ ok: true, oauthScopes: null });
+  });
+
+  it('fails when a manifest access level or the scope list is not readable', () => {
+    const manifest = JSON.parse(VALID_MANIFEST);
+    const unreadable = [
+      [{ webapp: { access: ['ANYONE_ANONYMOUS'] } }, /webapp\.access/],
+      [{ webapp: {} }, /webapp\.access/],
+      [{ webapp: null }, /webapp\.access/],
+      [{ executionApi: { access: ' ' } }, /executionApi\.access/],
+      [{ oauthScopes: 'https://mail.google.com/' }, /oauthScopes/],
+      [{ oauthScopes: [42] }, /oauthScopes/],
+    ];
+
+    for (const [overrides, message] of unreadable) {
+      const result = verifyGasBundle({
+        distDir: createFixtureDir({
+          'Code.js': VALID_CODE,
+          'appsscript.json': JSON.stringify({ ...manifest, ...overrides }),
+        }),
+      });
+      expect(result.ok).toBe(false);
+      expect(result.errors.join('\n')).toMatch(message);
+    }
+  });
+
   it('fails when extra files or subdirectories appear in dist', () => {
     const dirWithFile = createFixtureDir({
       'Code.js': VALID_CODE,

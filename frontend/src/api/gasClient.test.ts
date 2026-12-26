@@ -197,6 +197,30 @@ describe('gasClient HTTP calls', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/gas');
   });
 
+  it('refuses to send anything to a URL that is neither HTTPS nor a relative path', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const insecureUrls = [
+      'http://script.google.com/macros/s/test/exec',
+      'HTTP://script.google.com/macros/s/test/exec',
+      '//script.google.com/macros/s/test/exec',
+      '\\\\script.google.com/macros/s/test/exec',
+      'ftp://example.com/exec',
+      'https:script.google.com/macros/s/test/exec',
+    ];
+    for (const apiUrl of insecureUrls) {
+      await expect(fetchItems({ apiUrl })).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
+      vi.stubEnv('VITE_GAS_API_URL', apiUrl);
+      await expect(createItem({ code: '001', name: 'Test' })).rejects.toMatchObject({
+        code: 'CONFIG_INVALID',
+      });
+    }
+    vi.unstubAllEnvs();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('enforces default 20-second timeout and classifies expiration as TIMEOUT', async () => {
     vi.useFakeTimers();
     expect(DEFAULT_REQUEST_TIMEOUT_MS).toBe(20_000);

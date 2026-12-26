@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Refused requests are logged:** the backend emits `gas.request.rejected` (`WARN`) for every `INVALID_ACTION`, `INVALID_JSON`, and `VALIDATION_ERROR` answer, with the error code and whitelisted action name only. The Security Review checklist now asks the same of `UNAUTHENTICATED` and `FORBIDDEN`.
+- **Deploy guard covers the whole manifest (ADR-0003):** `scripts/gas-deploy.mjs` also refuses a manifest without `oauthScopes`, OAuth scopes beyond Sheets, and an `executionApi.access` wider than `MYSELF`, unless the target environment approves them (`GAS_APPROVED_OAUTH_SCOPES`, `GAS_APPROVED_EXECUTION_API_ACCESS`). A `Connected Project` that already uses extra scopes must add that approval before its next push. `verify:gas-bundle` fails on unreadable access levels or scopes.
+
 ### Changed
 
+- **HTTPS-only API URL:** `gasClient` refuses a URL that is neither `https://` nor a relative path with the new client error code `CONFIG_INVALID`, before sending anything.
+- **Allowlisted log fields:** `backend/src/logger.ts` writes only `handler`, `action`, `phase`, `errorCode`, `errorName`, and `rowCount` instead of filtering sensitive-looking key names, and context can no longer overwrite `severity`, `timestamp`, or `event`. A `Connected Project` that logs other fields must add them to `LOG_CONTEXT_KEYS`.
 - **Quieter installs and builds:** `package.json` records the `esbuild` and `fsevents` install scripts as denied (`allowScripts`), so npm 12 no longer lists them after every install. The Vite and Vitest configs are now compatible with the `native` config loader that Vite plans to make its default (`"type": "module"` at the root and explicit `.ts` extensions in config imports), which removes its warning.
+
+### Removed
+
+- **Unguarded `gas:push` and `gas:deploy`:** these single-environment scripts called `clasp` directly and could publish a public Web App without the ADR-0003 approval. Use `gas:push:staging` / `gas:deploy:staging` instead.
 
 ## [2.0.1] - 2026-12-23
 

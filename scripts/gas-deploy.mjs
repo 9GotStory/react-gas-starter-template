@@ -47,9 +47,12 @@ const VALUE_FLAGS = {
   '--root': 'rootDir',
 };
 
-// Fail-closed Web App access level (ADR-0003). Any wider level must be approved per environment.
-const FAIL_CLOSED_WEBAPP_ACCESS = 'MYSELF';
+// Fail-closed manifest defaults (ADR-0003). Anything wider must be approved per environment.
+const FAIL_CLOSED_ACCESS = 'MYSELF';
+const DEFAULT_OAUTH_SCOPES = new Set(['https://www.googleapis.com/auth/spreadsheets']);
 const APPROVED_WEBAPP_ACCESS_KEY = 'GAS_APPROVED_WEBAPP_ACCESS';
+const APPROVED_EXECUTION_API_ACCESS_KEY = 'GAS_APPROVED_EXECUTION_API_ACCESS';
+const APPROVED_OAUTH_SCOPES_KEY = 'GAS_APPROVED_OAUTH_SCOPES';
 
 const PLACEHOLDER_RE =
   /^(?:YOUR_[A-Z0-9_]+|REPLACE_[A-Z0-9_]+|CHANGEME|<[^>]+>|TODO_[A-Z0-9_]+|EXAMPLE_[A-Z0-9_]+)$/i;
@@ -174,6 +177,10 @@ function loadEnvironmentConfig(rootDir, envName) {
   const deploymentId = (envFile.vars.GAS_DEPLOYMENT_ID ?? '').trim();
   const spreadsheetId = (envFile.vars.SPREADSHEET_ID ?? '').trim();
   const approvedWebappAccess = (envFile.vars[APPROVED_WEBAPP_ACCESS_KEY] ?? '').trim();
+  const approvedExecutionApiAccess = (envFile.vars[APPROVED_EXECUTION_API_ACCESS_KEY] ?? '').trim();
+  const approvedOauthScopes = (envFile.vars[APPROVED_OAUTH_SCOPES_KEY] ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean);
 
   return {
     envName,
@@ -186,6 +193,8 @@ function loadEnvironmentConfig(rootDir, envName) {
     deploymentId,
     spreadsheetId,
     approvedWebappAccess,
+    approvedExecutionApiAccess,
+    approvedOauthScopes,
     parseErrors,
   };
 }
@@ -266,20 +275,53 @@ function validateEnvironmentIsolation(stagingConfig, prodConfig, { targetEnv, ac
 }
 
 /**
- * Blocks any built manifest whose `webapp.access` is wider than the fail-closed `MYSELF`
- * default unless the target environment's gitignored env file approves that exact level
- * after the pre-deploy Security Review (ADR-0003).
+ * Blocks any built manifest that opens more than the fail-closed defaults (Web App and
+ * Execution API access `MYSELF`, the Sheets scope only) unless the target environment's
+ * gitignored env file approves exactly that after the pre-deploy Security Review (ADR-0003).
  */
-function validateWebappAccessApproval(webappAccess, config) {
-  const access = webappAccess || FAIL_CLOSED_WEBAPP_ACCESS;
-  if (access === FAIL_CLOSED_WEBAPP_ACCESS || access === config.approvedWebappAccess) {
-    return [];
+function validateManifestApproval({ webappAccess, executionApiAccess, oauthScopes }, config) {
+  const label = config.envName === 'prod' ? 'Production' : 'Staging';
+  const notApproved = (what, key, value) =>
+    `${what} in backend/appsscript.json is not approved for ${label}: complete the pre-deploy Security Review (ADR-0003, docs/runbooks/deployment-and-operations.md), then set ${key}=${value} in backend/${config.envFileName}`;
+
+  const errors = [];
+  for (const { name, access, approved, key } of [
+    {
+      name: 'Web App',
+      access: webappAccess,
+      approved: config.approvedWebappAccess,
+      key: APPROVED_WEBAPP_ACCESS_KEY,
+    },
+    {
+      name: 'Execution API',
+      access: executionApiAccess,
+      approved: config.approvedExecutionApiAccess,
+      key: APPROVED_EXECUTION_API_ACCESS_KEY,
+    },
+  ]) {
+    // `null` means the manifest does not enable that surface at all
+    if (access !== null && access !== FAIL_CLOSED_ACCESS && access !== approved) {
+      errors.push(notApproved(`${name} access ${JSON.stringify(access)}`, key, access));
+    }
   }
 
-  const label = config.envName === 'prod' ? 'Production' : 'Staging';
-  return [
-    `Web App access ${JSON.stringify(access)} in backend/appsscript.json is not approved for ${label}: complete the pre-deploy Security Review (ADR-0003, docs/runbooks/deployment-and-operations.md), then set ${APPROVED_WEBAPP_ACCESS_KEY}=${access} in backend/${config.envFileName}`,
-  ];
+  if (oauthScopes === null) {
+    errors.push(
+      'backend/appsscript.json must list oauthScopes explicitly: without it Apps Script grants whatever scopes the code appears to need (ADR-0003)',
+    );
+    return errors;
+  }
+  const extraScopes = oauthScopes.filter((scope) => !DEFAULT_OAUTH_SCOPES.has(scope));
+  if (extraScopes.some((scope) => !config.approvedOauthScopes.includes(scope))) {
+    errors.push(
+      notApproved(
+        `OAuth scope(s) ${extraScopes.join(', ')}`,
+        APPROVED_OAUTH_SCOPES_KEY,
+        extraScopes.join(','),
+      ),
+    );
+  }
+  return errors;
 }
 
 export function parseVersionNumber(stdout) {
@@ -516,9 +558,9 @@ export async function runGasDeployGuard({
     };
   }
 
-  const accessErrors = validateWebappAccessApproval(bundleResult.webappAccess, targetConfig);
-  if (accessErrors.length > 0) {
-    return { ok: false, errors: accessErrors, plannedCommands: [] };
+  const manifestErrors = validateManifestApproval(bundleResult, targetConfig);
+  if (manifestErrors.length > 0) {
+    return { ok: false, errors: manifestErrors, plannedCommands: [] };
   }
 
   const claspFlag = ['-P', targetConfig.claspFileName];

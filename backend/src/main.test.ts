@@ -517,6 +517,54 @@ describe('GAS backend entrypoints (doGet & doPost)', () => {
       expect(vi.mocked(console.error)).not.toHaveBeenCalled();
     });
 
+    it('logs every refused request once with its code, never with caller-supplied content', () => {
+      harness.setProperty('SPREADSHEET_ID', 'sheet-test-id');
+      const marker = 'caller-supplied-marker';
+      const createItem = (payload: unknown) => JSON.stringify({ action: 'createItem', payload });
+
+      const refused: [() => unknown, Record<string, string>][] = [
+        [
+          () => doGet(makeGetEvent(marker)),
+          { handler: 'doGet', action: 'unknown', errorCode: 'INVALID_ACTION' },
+        ],
+        [
+          () => doPost(makePostEvent(marker.repeat(MAX_REQUEST_BODY_LENGTH))),
+          { handler: 'doPost', action: 'unknown', errorCode: 'VALIDATION_ERROR' },
+        ],
+        [
+          () => doPost(makePostEvent(`{${marker}`)),
+          { handler: 'doPost', action: 'unknown', errorCode: 'INVALID_JSON' },
+        ],
+        [
+          () => doPost(makePostEvent(JSON.stringify([marker]))),
+          { handler: 'doPost', action: 'unknown', errorCode: 'INVALID_ACTION' },
+        ],
+        [
+          () => doPost(makePostEvent(JSON.stringify({ action: marker, token: marker }))),
+          { handler: 'doPost', action: 'unknown', errorCode: 'INVALID_ACTION' },
+        ],
+        [
+          () => doPost(makePostEvent(createItem({ code: marker, name: '' }))),
+          { handler: 'doPost', action: 'createItem', errorCode: 'VALIDATION_ERROR' },
+        ],
+      ];
+
+      const warnSpy = vi.mocked(console.warn);
+      for (const [send, expected] of refused) {
+        warnSpy.mockClear();
+        send();
+
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        const line = String(warnSpy.mock.calls[0][0]);
+        expect(JSON.parse(line)).toMatchObject({
+          severity: 'WARN',
+          event: 'gas.request.rejected',
+          ...expected,
+        });
+        expect(line).not.toContain(marker);
+      }
+    });
+
     it('neutralizes formula injection prefixes (=, +, -, @, tab, CR) on write', () => {
       const formulas = ['=SUM(A1:A2)', '+123', '-123', '@cmd', '\t=1+1', '\r+1'];
       for (const formula of formulas) {

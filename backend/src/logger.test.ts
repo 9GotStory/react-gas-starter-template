@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getErrorName, logError, logInfo, logWarn } from './logger';
+import { getErrorName, logError, logInfo, logWarn, type LogContext } from './logger';
 
 describe('structured GAS logger', () => {
   beforeEach(() => {
@@ -13,7 +13,7 @@ describe('structured GAS logger', () => {
   });
 
   it('emits structured JSON entries routed by severity', () => {
-    logInfo('gas.info', { handler: 'doGet', count: 2 });
+    logInfo('gas.info', { handler: 'doGet', rowCount: 2 });
     logWarn('gas.warn', { handler: 'doPost', errorCode: 'LOCK_TIMEOUT' });
     logError('gas.error', { handler: 'doPost', errorCode: 'INTERNAL_ERROR' });
 
@@ -30,7 +30,12 @@ describe('structured GAS logger', () => {
       unknown
     >;
 
-    expect(info).toMatchObject({ severity: 'INFO', event: 'gas.info', handler: 'doGet', count: 2 });
+    expect(info).toMatchObject({
+      severity: 'INFO',
+      event: 'gas.info',
+      handler: 'doGet',
+      rowCount: 2,
+    });
     expect(warn).toMatchObject({
       severity: 'WARN',
       event: 'gas.warn',
@@ -46,7 +51,7 @@ describe('structured GAS logger', () => {
     expect(typeof info.timestamp).toBe('string');
   });
 
-  it('strips sensitive keys (secrets, tokens, PII, Spreadsheet IDs) from log output', () => {
+  it('drops every key outside the allowlist, so secrets, tokens, PII, and Spreadsheet IDs never reach the log', () => {
     logError('gas.request.error', {
       handler: 'doPost',
       errorCode: 'INTERNAL_ERROR',
@@ -57,7 +62,8 @@ describe('structured GAS logger', () => {
       api_key: 'key-123',
       email: 'alice@example.com',
       payload: 'private',
-    });
+      note: 'bob@example.com',
+    } as LogContext);
 
     const raw = String(vi.mocked(console.error).mock.calls[0][0]);
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -75,6 +81,23 @@ describe('structured GAS logger', () => {
     expect(raw).not.toContain('key-123');
     expect(raw).not.toContain('alice@example.com');
     expect(raw).not.toContain('private');
+    expect(raw).not.toContain('bob@example.com');
+  });
+
+  it('never lets context overwrite the severity, timestamp, or event of an entry', () => {
+    logError('gas.request.error', {
+      handler: 'doPost',
+      severity: 'INFO',
+      timestamp: 'forged',
+      event: 'gas.item.created',
+    } as LogContext);
+
+    const entry = JSON.parse(String(vi.mocked(console.error).mock.calls[0][0])) as Record<
+      string,
+      unknown
+    >;
+    expect(entry).toMatchObject({ severity: 'ERROR', event: 'gas.request.error' });
+    expect(entry.timestamp).not.toBe('forged');
   });
 
   it('extracts safe error names without reading exception messages', () => {
