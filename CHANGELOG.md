@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-28
+
 ### Added
 
 - **Feature Module rules (ADR-0010, `[ARCH-5]`):** each feature keeps its code and tests in `src/features/<name>/` of each workspace. A new ESLint rule, `architecture/feature-boundaries`, rejects imports between features, from shared code into a feature, and past a feature's `index.ts`. `CODING_STANDARDS.md` lists the steps for adding a feature.
