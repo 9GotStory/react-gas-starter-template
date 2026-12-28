@@ -35,20 +35,8 @@ export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 export type ClientErrorCode = (typeof CLIENT_ERROR_CODES)[number];
 export type GasErrorCode = ServerErrorCode | ClientErrorCode | (string & {});
 
-export interface ItemDto {
-  id: string;
-  code: string;
-  name: string;
-  createdAt: string;
-}
-
 export interface PingDto {
   status: 'ok';
-}
-
-export interface CreateItemInput {
-  code: string;
-  name: string;
 }
 
 export interface GasErrorPayload {
@@ -118,7 +106,7 @@ function resolveApiUrl(explicitUrl?: string): string {
   return assertSecureApiUrl(envUrl.trim());
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
@@ -183,20 +171,6 @@ export function parseGasEnvelope<T>(raw: unknown, validateData: (data: unknown) 
   }
 
   return raw.data;
-}
-
-function isItemDto(value: unknown): value is ItemDto {
-  return (
-    isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.code === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.createdAt === 'string'
-  );
-}
-
-function isItemList(value: unknown): value is ItemDto[] {
-  return Array.isArray(value) && value.every(isItemDto);
 }
 
 function isPingDto(value: unknown): value is PingDto {
@@ -334,38 +308,32 @@ export async function pingGas(options: GasRequestOptions = {}): Promise<PingDto>
   });
 }
 
-/**
- * Fetches items through the lock-free `doPost` read action `listItems` (ADR-0009).
- * Reads use `POST` so a `Connected Project` can add a token to the request body
- * without changing transport; supports absolute URLs and relative paths, enforces
- * a configurable timeout (default 20,000 ms), and forwards caller/TanStack Query
- * `AbortSignal`.
- */
-export async function fetchItems(options: GasRequestOptions = {}): Promise<ItemDto[]> {
-  return executeGasRequest({
-    method: 'POST',
-    headers: GAS_POST_HEADERS,
-    body: JSON.stringify({ action: 'listItems' }),
-    options,
-    validateData: isItemList,
-  });
+export interface GasActionRequest<T> {
+  /** Name of a `doPost` action whitelisted in `backend/src/main.ts`. */
+  action: string;
+  payload?: unknown;
+  /** Checks the untrusted `data` of a successful envelope before it reaches the UI. */
+  validateData: (data: unknown) => data is T;
+  options?: GasRequestOptions;
 }
 
 /**
- * Sends the `createItem` mutation to GAS Web App `doPost`.
+ * Sends one `doPost` action, read or write (ADR-0009). Every Feature Module goes through
+ * this function, so HTTPS enforcement, the CORS-safe `Content-Type`, the timeout (default
+ * 20,000 ms), abort handling, and error classification live in one place. Reads use `POST`
+ * so a `Connected Project` can add a token to the request body here without changing transport.
  */
-export async function createItem(
-  input: CreateItemInput,
-  options: GasRequestOptions = {},
-): Promise<ItemDto> {
+export async function postGasAction<T>({
+  action,
+  payload,
+  validateData,
+  options = {},
+}: GasActionRequest<T>): Promise<T> {
   return executeGasRequest({
     method: 'POST',
     headers: GAS_POST_HEADERS,
-    body: JSON.stringify({
-      action: 'createItem',
-      payload: input,
-    }),
+    body: JSON.stringify({ action, payload }),
     options,
-    validateData: isItemDto,
+    validateData,
   });
 }

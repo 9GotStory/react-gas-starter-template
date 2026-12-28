@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  createItem,
   DEFAULT_REQUEST_TIMEOUT_MS,
-  fetchItems,
   GasApiError,
   parseGasEnvelope,
   pingGas,
+  postGasAction,
+  type GasRequestOptions,
 } from './gasClient';
 
 function createAbortAwareHangingFetch() {
@@ -24,6 +24,15 @@ function createAbortAwareHangingFetch() {
         { once: true },
       );
     });
+  });
+}
+
+/** Any action works here: transport behaviour does not depend on which Feature Module calls it. */
+function postAction(options?: GasRequestOptions) {
+  return postGasAction({
+    action: 'sampleAction',
+    validateData: (data): data is unknown => data !== undefined,
+    options,
   });
 }
 
@@ -62,67 +71,6 @@ describe('gasClient HTTP calls', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-  });
-
-  it('sends POST with text/plain;charset=utf-8 and AbortSignal to avoid CORS preflight', async () => {
-    const created = {
-      id: '1',
-      code: '0042',
-      name: 'Sample',
-      createdAt: '2026-11-20T00:00:00.000Z',
-    };
-
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, data: created }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const result = await createItem(
-      { code: '0042', name: 'Sample' },
-      { apiUrl: 'https://script.google.com/macros/s/test/exec' },
-    );
-
-    expect(result).toEqual(created);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://script.google.com/macros/s/test/exec');
-    expect(init.method).toBe('POST');
-    expect(init.headers).toEqual({ 'Content-Type': 'text/plain;charset=utf-8' });
-    expect(init.body).toBe(
-      JSON.stringify({
-        action: 'createItem',
-        payload: { code: '0042', name: 'Sample' },
-      }),
-    );
-    expect(init.signal).toBeInstanceOf(AbortSignal);
-  });
-
-  it('fetches and validates item list via POST listItems without putting anything in the URL', async () => {
-    const items = [
-      { id: '1', code: '0042', name: 'Sample', createdAt: '2026-11-20T00:00:00.000Z' },
-    ];
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, data: items }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const result = await fetchItems({
-      apiUrl: 'https://script.google.com/macros/s/test/exec?env=staging',
-    });
-
-    expect(result).toEqual(items);
-    const [calledUrl, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(calledUrl).toBe('https://script.google.com/macros/s/test/exec?env=staging');
-    expect(init.method).toBe('POST');
-    expect(init.headers).toEqual({ 'Content-Type': 'text/plain;charset=utf-8' });
-    expect(init.body).toBe(JSON.stringify({ action: 'listItems' }));
-    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('pings the doGet Public Read via GET preserving existing query params on absolute and relative URLs', async () => {
@@ -168,35 +116,6 @@ describe('gasClient HTTP calls', () => {
     });
   });
 
-  it('supports relative URL paths for POST reads and writes', async () => {
-    const items = [
-      { id: '1', code: '00123', name: 'Mock Item', createdAt: '2026-11-20T00:00:00.000Z' },
-    ];
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: true, data: items }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: true, data: items[0] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const fetched = await fetchItems({ apiUrl: '/api/gas?mode=mock' });
-    const created = await createItem({ code: '00123', name: 'Mock Item' }, { apiUrl: '/api/gas' });
-
-    expect(fetched).toEqual(items);
-    expect(created).toEqual(items[0]);
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/gas?mode=mock');
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/gas');
-  });
-
   it('refuses to send anything to a URL that is neither HTTPS nor a relative path', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -210,9 +129,9 @@ describe('gasClient HTTP calls', () => {
       'https:script.google.com/macros/s/test/exec',
     ];
     for (const apiUrl of insecureUrls) {
-      await expect(fetchItems({ apiUrl })).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
+      await expect(postAction({ apiUrl })).rejects.toMatchObject({ code: 'CONFIG_INVALID' });
       vi.stubEnv('VITE_GAS_API_URL', apiUrl);
-      await expect(createItem({ code: '001', name: 'Test' })).rejects.toMatchObject({
+      await expect(postAction()).rejects.toMatchObject({
         code: 'CONFIG_INVALID',
       });
     }
@@ -227,7 +146,7 @@ describe('gasClient HTTP calls', () => {
 
     vi.stubGlobal('fetch', createAbortAwareHangingFetch());
 
-    const requestPromise = fetchItems({ apiUrl: '/api/gas' });
+    const requestPromise = postAction({ apiUrl: '/api/gas' });
     const expectation = expect(requestPromise).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'TIMEOUT',
@@ -242,10 +161,11 @@ describe('gasClient HTTP calls', () => {
     vi.stubGlobal('fetch', createAbortAwareHangingFetch());
 
     const callerController = new AbortController();
-    const requestPromise = createItem(
-      { code: '001', name: 'Slow Item' },
-      { apiUrl: '/api/gas', timeoutMs: 250, signal: callerController.signal },
-    );
+    const requestPromise = postAction({
+      apiUrl: '/api/gas',
+      timeoutMs: 250,
+      signal: callerController.signal,
+    });
     const expectation = expect(requestPromise).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'TIMEOUT',
@@ -261,7 +181,7 @@ describe('gasClient HTTP calls', () => {
     vi.stubGlobal('fetch', createAbortAwareHangingFetch());
 
     const callerController = new AbortController();
-    const requestPromise = fetchItems({
+    const requestPromise = postAction({
       apiUrl: '/api/gas',
       timeoutMs: 10_000,
       signal: callerController.signal,
@@ -283,7 +203,7 @@ describe('gasClient HTTP calls', () => {
     callerController.abort();
 
     await expect(
-      fetchItems({ apiUrl: '/api/gas', signal: callerController.signal }),
+      postAction({ apiUrl: '/api/gas', signal: callerController.signal }),
     ).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'ABORTED',
@@ -302,7 +222,7 @@ describe('gasClient HTTP calls', () => {
       ),
     );
 
-    await expect(fetchItems({ apiUrl: '/api/gas' })).rejects.toMatchObject({
+    await expect(postAction({ apiUrl: '/api/gas' })).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'NON_JSON_RESPONSE',
       status: 200,
@@ -320,9 +240,7 @@ describe('gasClient HTTP calls', () => {
       ),
     );
 
-    await expect(
-      createItem({ code: '001', name: 'Test' }, { apiUrl: '/api/gas' }),
-    ).rejects.toMatchObject({
+    await expect(postAction({ apiUrl: '/api/gas' })).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'NON_JSON_RESPONSE',
       status: 200,
@@ -335,7 +253,7 @@ describe('gasClient HTTP calls', () => {
       vi.fn().mockResolvedValue(new Response('Too Many Requests', { status: 429 })),
     );
 
-    await expect(fetchItems({ apiUrl: '/api/gas' })).rejects.toMatchObject({
+    await expect(postAction({ apiUrl: '/api/gas' })).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'HTTP_ERROR',
       status: 429,
@@ -345,7 +263,7 @@ describe('gasClient HTTP calls', () => {
   it('classifies fetch network failures as NETWORK_ERROR', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
 
-    await expect(fetchItems({ apiUrl: '/api/gas' })).rejects.toMatchObject({
+    await expect(postAction({ apiUrl: '/api/gas' })).rejects.toMatchObject({
       name: 'GasApiError',
       code: 'NETWORK_ERROR',
     });

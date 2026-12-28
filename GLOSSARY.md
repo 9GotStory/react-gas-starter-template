@@ -24,6 +24,10 @@ _Avoid_: Login read, protected read, private read
 A read that the backend serves without knowing who the caller is, exposing only data that is safe for anyone who can reach the Web App.
 _Avoid_: Anonymous read, open read
 
+**Feature Module**:
+All code and tests for one feature inside one workspace, kept in a single folder and used by the rest of that workspace only through its public entry.
+_Avoid_: Slice, component folder, package
+
 **Item** _(starter sample)_:
 A sample catalog entity stored in the `Items` Google Sheet, identified by a generated UUID (`id`) and a leading-zero-preserving string code (`code`).
 _Avoid_: Row, entry, record

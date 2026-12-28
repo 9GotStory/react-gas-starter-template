@@ -2,10 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import App from './App';
-import * as gasClient from './api/gasClient';
+import { GasApiError } from '../../api/gasClient';
+import * as itemsApi from './itemsApi';
+import { ItemsPanel } from './ItemsPanel';
 
-function renderApp() {
+function renderPanel() {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -15,12 +16,12 @@ function renderApp() {
 
   return render(
     <QueryClientProvider client={client}>
-      <App />
+      <ItemsPanel />
     </QueryClientProvider>,
   );
 }
 
-describe('App', () => {
+describe('ItemsPanel', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -28,8 +29,8 @@ describe('App', () => {
   });
 
   it('announces loading status and renders empty state when GAS returns no items', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValueOnce([]);
-    renderApp();
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValueOnce([]);
+    renderPanel();
 
     const loadingStatus = screen.getByText(/loading items/i);
     expect(loadingStatus).toHaveAttribute('role', 'status');
@@ -40,7 +41,7 @@ describe('App', () => {
   });
 
   it('renders fetched items in a semantic list preserving leading-zero codes', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValueOnce([
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValueOnce([
       {
         id: '1',
         code: '0042',
@@ -48,7 +49,7 @@ describe('App', () => {
         createdAt: '2026-11-20T00:00:00.000Z',
       },
     ]);
-    renderApp();
+    renderPanel();
 
     const list = await screen.findByRole('list');
     expect(list).toBeInTheDocument();
@@ -59,27 +60,25 @@ describe('App', () => {
   });
 
   it('announces load failures in an accessible alert region', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockRejectedValueOnce(new Error('Network down'));
-    renderApp();
+    vi.spyOn(itemsApi, 'fetchItems').mockRejectedValueOnce(new Error('Network down'));
+    renderPanel();
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/failed to load items: network down/i);
   });
 
   it('creates an item through labeled form inputs, preserves leading zeros, and refreshes the list', async () => {
-    const createdItem: gasClient.ItemDto = {
+    const createdItem: itemsApi.ItemDto = {
       id: 'item-2',
       code: '00123',
       name: 'Leading Zero Widget',
       createdAt: '2026-11-27T00:00:00.000Z',
     };
 
-    vi.spyOn(gasClient, 'fetchItems')
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([createdItem]);
-    const createItemSpy = vi.spyOn(gasClient, 'createItem').mockResolvedValueOnce(createdItem);
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValueOnce([]).mockResolvedValueOnce([createdItem]);
+    const createItemSpy = vi.spyOn(itemsApi, 'createItem').mockResolvedValueOnce(createdItem);
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -104,10 +103,10 @@ describe('App', () => {
   });
 
   it('shows an accessible validation alert and skips submission when required fields are blank', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValueOnce([]);
-    const createItemSpy = vi.spyOn(gasClient, 'createItem');
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValueOnce([]);
+    const createItemSpy = vi.spyOn(itemsApi, 'createItem');
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -128,15 +127,15 @@ describe('App', () => {
   });
 
   it('disables submission while a create mutation is in flight and prevents duplicate submits', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
 
-    let resolveCreate!: (value: gasClient.ItemDto) => void;
-    const pendingCreate = new Promise<gasClient.ItemDto>((resolve) => {
+    let resolveCreate!: (value: itemsApi.ItemDto) => void;
+    const pendingCreate = new Promise<itemsApi.ItemDto>((resolve) => {
       resolveCreate = resolve;
     });
-    const createItemSpy = vi.spyOn(gasClient, 'createItem').mockReturnValueOnce(pendingCreate);
+    const createItemSpy = vi.spyOn(itemsApi, 'createItem').mockReturnValueOnce(pendingCreate);
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -170,12 +169,12 @@ describe('App', () => {
   });
 
   it('announces server create errors in an accessible alert and preserves entered values', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
-    vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
-      new gasClient.GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
+    vi.spyOn(itemsApi, 'createItem').mockRejectedValueOnce(
+      new GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
     );
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -192,8 +191,8 @@ describe('App', () => {
 
   it('shows a waiting status instead of a false empty state while the first load is paused offline', async () => {
     onlineManager.setOnline(false);
-    const fetchItemsSpy = vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
-    renderApp();
+    const fetchItemsSpy = vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
+    renderPanel();
 
     expect(screen.getByText(/waiting for a network connection/i)).toHaveAttribute('role', 'status');
     expect(screen.queryByText(/no items found/i)).not.toBeInTheDocument();
@@ -207,21 +206,21 @@ describe('App', () => {
   });
 
   it('refreshes the list after a failed create so a row GAS already wrote is not submitted twice', async () => {
-    const writtenItem: gasClient.ItemDto = {
+    const writtenItem: itemsApi.ItemDto = {
       id: 'item-9',
       code: '00900',
       name: 'Timed Out Widget',
       createdAt: '2026-11-27T00:00:00.000Z',
     };
     const fetchItemsSpy = vi
-      .spyOn(gasClient, 'fetchItems')
+      .spyOn(itemsApi, 'fetchItems')
       .mockResolvedValueOnce([])
       .mockResolvedValue([writtenItem]);
-    vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
-      new gasClient.GasApiError('TIMEOUT', 'GAS POST request timed out after 20000ms'),
+    vi.spyOn(itemsApi, 'createItem').mockRejectedValueOnce(
+      new GasApiError('TIMEOUT', 'GAS POST request timed out after 20000ms'),
     );
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/item code/i), { target: { value: '00900' } });
@@ -236,23 +235,23 @@ describe('App', () => {
   });
 
   it('keeps the loaded list visible and announces the failure when a refresh fails', async () => {
-    const existingItem: gasClient.ItemDto = {
+    const existingItem: itemsApi.ItemDto = {
       id: 'item-1',
       code: '0042',
       name: 'Sample Widget',
       createdAt: '2026-11-20T00:00:00.000Z',
     };
-    vi.spyOn(gasClient, 'fetchItems')
+    vi.spyOn(itemsApi, 'fetchItems')
       .mockResolvedValueOnce([existingItem])
-      .mockRejectedValue(new gasClient.GasApiError('NETWORK_ERROR', 'Failed to fetch'));
-    vi.spyOn(gasClient, 'createItem').mockResolvedValueOnce({
+      .mockRejectedValue(new GasApiError('NETWORK_ERROR', 'Failed to fetch'));
+    vi.spyOn(itemsApi, 'createItem').mockResolvedValueOnce({
       id: 'item-2',
       code: '0043',
       name: 'Second Widget',
       createdAt: '2026-11-27T00:00:00.000Z',
     });
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText('Sample Widget')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/item code/i), { target: { value: '0043' } });
@@ -266,8 +265,8 @@ describe('App', () => {
   });
 
   it('moves focus to the first blank field when validation fails', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
-    renderApp();
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -283,12 +282,12 @@ describe('App', () => {
   });
 
   it('does not bring back an earlier server error after a later validation error is corrected', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
-    vi.spyOn(gasClient, 'createItem').mockRejectedValueOnce(
-      new gasClient.GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
+    vi.spyOn(itemsApi, 'createItem').mockRejectedValueOnce(
+      new GasApiError('VALIDATION_ERROR', 'code must not exceed 64 characters'),
     );
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);
@@ -311,15 +310,15 @@ describe('App', () => {
   });
 
   it('announces a successful save and keeps text typed while the save was in flight', async () => {
-    vi.spyOn(gasClient, 'fetchItems').mockResolvedValue([]);
-    let resolveCreate!: (value: gasClient.ItemDto) => void;
-    vi.spyOn(gasClient, 'createItem').mockReturnValueOnce(
-      new Promise<gasClient.ItemDto>((resolve) => {
+    vi.spyOn(itemsApi, 'fetchItems').mockResolvedValue([]);
+    let resolveCreate!: (value: itemsApi.ItemDto) => void;
+    vi.spyOn(itemsApi, 'createItem').mockReturnValueOnce(
+      new Promise<itemsApi.ItemDto>((resolve) => {
         resolveCreate = resolve;
       }),
     );
 
-    renderApp();
+    renderPanel();
     expect(await screen.findByText(/no items found/i)).toBeInTheDocument();
 
     const codeInput = screen.getByLabelText(/item code/i);

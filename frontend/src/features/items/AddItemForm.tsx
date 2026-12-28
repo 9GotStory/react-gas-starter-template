@@ -1,0 +1,126 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { useCreateItem } from './useItems';
+
+export function AddItemForm() {
+  const createItemMutation = useCreateItem();
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [savedAnnouncement, setSavedAnnouncement] = useState('');
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const trimmedCode = code.trim();
+  const trimmedName = name.trim();
+  const hasCodeError = validationAttempted && trimmedCode.length === 0;
+  const hasNameError = validationAttempted && trimmedName.length === 0;
+  const validationError =
+    hasCodeError || hasNameError ? 'Both item code and item name are required.' : null;
+  const formErrorMessage =
+    validationError ?? (createItemMutation.isError ? createItemMutation.error.message : null);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (createItemMutation.isPending) {
+      return;
+    }
+
+    setSavedAnnouncement('');
+
+    if (!trimmedCode || !trimmedName) {
+      // Drop any earlier server error so it cannot reappear once the fields are filled in
+      createItemMutation.reset();
+      setValidationAttempted(true);
+      (trimmedCode ? nameInputRef : codeInputRef).current?.focus();
+      return;
+    }
+
+    setValidationAttempted(false);
+    const submitted = { code: trimmedCode, name: trimmedName };
+    createItemMutation.mutate(submitted, {
+      onSuccess: (savedItem) => {
+        // Clear only what was submitted: text typed while the save was in flight is kept
+        setCode((current) => (current.trim() === submitted.code ? '' : current));
+        setName((current) => (current.trim() === submitted.name ? '' : current));
+        setValidationAttempted(false);
+        setSavedAnnouncement(`Item ${savedItem.code} saved.`);
+      },
+    });
+  };
+
+  return (
+    <section
+      aria-labelledby="add-item-heading"
+      className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs"
+    >
+      <h2 id="add-item-heading" className="mb-4 text-base font-semibold text-slate-900">
+        Add Item
+      </h2>
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-busy={createItemMutation.isPending}
+        className="flex flex-col gap-4 sm:flex-row sm:items-end"
+      >
+        <div className="flex flex-col gap-1.5 sm:w-44">
+          <label htmlFor="item-code" className="text-sm font-medium text-slate-800">
+            Item code
+          </label>
+          <input
+            id="item-code"
+            ref={codeInputRef}
+            name="code"
+            type="text"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="e.g. 00123"
+            autoComplete="off"
+            aria-required="true"
+            aria-invalid={hasCodeError}
+            aria-describedby={formErrorMessage ? 'item-form-error' : undefined}
+            className="min-h-11 rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 aria-[invalid=true]:border-red-600"
+          />
+        </div>
+
+        <div className="flex flex-1 flex-col gap-1.5">
+          <label htmlFor="item-name" className="text-sm font-medium text-slate-800">
+            Item name
+          </label>
+          <input
+            id="item-name"
+            ref={nameInputRef}
+            name="name"
+            type="text"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Enter item name"
+            autoComplete="off"
+            aria-required="true"
+            aria-invalid={hasNameError}
+            aria-describedby={formErrorMessage ? 'item-form-error' : undefined}
+            className="min-h-11 rounded-md border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 aria-[invalid=true]:border-red-600"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={createItemMutation.isPending}
+          className="min-h-11 w-full rounded-md bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+        >
+          {createItemMutation.isPending ? 'Saving...' : 'Save'}
+        </button>
+      </form>
+
+      {formErrorMessage && (
+        <p id="item-form-error" role="alert" className="mt-3 text-sm font-medium text-red-700">
+          {formErrorMessage}
+        </p>
+      )}
+
+      {/* Always mounted so assistive technology announces the text when it changes */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {savedAnnouncement}
+      </p>
+    </section>
+  );
+}

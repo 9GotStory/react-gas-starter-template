@@ -1,19 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { doGet, doPost } from '../../backend/src/main';
 import {
-  BACKEND_ERROR_CODES,
   MAX_ITEM_CODE_LENGTH,
   MAX_ITEM_NAME_LENGTH,
-  MAX_REQUEST_BODY_LENGTH,
-} from '../../backend/src/sheetsLogic';
+} from '../../backend/src/features/items/itemLogic';
+import { BACKEND_ERROR_CODES, MAX_REQUEST_BODY_LENGTH } from '../../backend/src/shared/contract';
 import { createMockGasHarness, type MockGasHarness } from '../../backend/test/mockGasHarness';
-import {
-  createItem,
-  fetchItems,
-  GasApiError,
-  pingGas,
-  SERVER_ERROR_CODES,
-} from '../../frontend/src/api/gasClient';
+import { GasApiError, pingGas, SERVER_ERROR_CODES } from '../../frontend/src/api/gasClient';
+import { createItem, fetchItems } from '../../frontend/src/features/items/itemsApi';
 import { createMockGasController, MOCK_GAS_LIMITS } from '../fixtures/items';
 
 const ABSOLUTE_GAS_URL = 'https://script.google.com/macros/s/contract-test/exec';

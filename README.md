@@ -18,11 +18,12 @@ GitHub Base Template Repository แบบ Monorepo สำหรับสร้�
   - **React 19 + Vite 8 + TypeScript + Tailwind CSS v4**
   - **TanStack Query v5** ตั้งค่า default ให้เหมาะกับโควตาและ cold-start ของ GAS (`refetchOnWindowFocus: false`, `staleTime: 5 * 60 * 1000`, retry queries ได้สูงสุด 1 ครั้งเฉพาะ transient errors: `TIMEOUT`, `NETWORK_ERROR`, `LOCK_TIMEOUT`, HTTP `429`/`5xx`, ไม่ retry `ABORTED` หรือ validation/config/contract errors และตั้ง `mutations.retry: 0`) ใน `frontend/src/lib/queryClient.ts`
   - **Single GAS API Client** (`frontend/src/api/gasClient.ts`) รองรับทั้ง absolute GAS URL และ relative path (`/api/gas`), บังคับ request timeout (ค่าเริ่มต้น `20_000` ms) ด้วย `AbortController` พร้อมส่งต่อ `AbortSignal` และแยก `TIMEOUT` ออกจาก `ABORTED`, แปลง HTTP 200 HTML/non-JSON เป็น typed `NON_JSON_RESPONSE` error, ส่ง `POST` แบบ simple request (`Content-Type: text/plain;charset=utf-8` หรือ `application/x-www-form-urlencoded`) โดยไม่ใส่ Custom Headers เกินจำเป็นเพื่อเลี่ยง CORS preflight ของ GAS และ validate response JSON จาก `unknown` ทุกครั้ง
-  - **Starter `Item` UI (WCAG 2.2 AA Baseline)** (`frontend/src/App.tsx`) มี explicit `<label>` สำหรับอินพุต `Item code` / `Item name`, visible focus indicators, live regions (`role="status"` / `aria-busy` และ `role="alert"`), validation error feedback และปิดปุ่มขณะส่งข้อมูลเพื่อกัน double-submit
+  - **Starter `Item` UI (WCAG 2.2 AA Baseline)** (`frontend/src/features/items/`) มี explicit `<label>` สำหรับอินพุต `Item code` / `Item name`, visible focus indicators, live regions (`role="status"` / `aria-busy` และ `role="alert"`), validation error feedback และปิดปุ่มขณะส่งข้อมูลเพื่อกัน double-submit
   - **Dev-Only Offline Mock API** (`frontend/dev/mockGasMiddleware.ts`, `apply: 'serve'`) เปิด endpoint `/api/gas` จาก plain `Item` fixtures ที่ใช้ร่วมกับ Playwright E2E (`tests/fixtures/items.ts`) โดยไม่ใช้ mock framework และไม่ถูก bundle ลง `frontend/dist/` เมื่อรัน `npm run dev` โดยยังไม่ตั้งค่า `VITE_GAS_API_URL` จะทำงาน offline ได้ทันที
   - **นโยบาย Routing:** ยังไม่ติดตั้ง `react-router` ล่วงหน้าเพื่อให้ Single-Page App เบาที่สุด หาก Spec ต้องการหลายหน้า/หลาย URL ให้ติดตั้งและใช้ `react-router` เป็นมาตรฐาน
+  - **Feature Modules (ADR-0010):** หนึ่งฟีเจอร์อยู่ในโฟลเดอร์เดียวต่อ workspace (`src/features/<name>/`) และเรียกใช้ผ่าน `index.ts` เท่านั้น โดยมี ESLint ตรวจทั้ง `frontend/` และ `backend/` ดูขั้นตอนเพิ่มฟีเจอร์ใน [CODING_STANDARDS.md](CODING_STANDARDS.md) หัวข้อ "Adding a Feature Module"
 - **Backend (`backend/`):**
-  - **TypeScript + `@types/google-apps-script`** แยก entrypoint (`backend/src/main.ts` รองรับ `doGet`/`doPost` ตามความเหมาะสม) และ pure logic (`backend/src/sheetsLogic.ts`) ออกจากกันชัดเจน ไม่ต้องเขียน logic ซ้ำสองที่
+  - **TypeScript + `@types/google-apps-script`** แยก entrypoint (`backend/src/main.ts` รองรับ `doGet`/`doPost` ตามความเหมาะสม) และ pure logic (`backend/src/features/items/itemLogic.ts`) ออกจากกันชัดเจน ไม่ต้องเขียน logic ซ้ำสองที่
   - **Bundle ด้วย `esbuild`** (`backend/build.mjs`) ออกเป็น `backend/dist/Code.js` (พร้อม global footer `doGet(e)` / `doPost(e)` สำหรับ Apps Script V8) และคัดลอก `backend/appsscript.json` (ค่าเริ่มต้นแบบ fail-closed: `executeAs: "USER_DEPLOYING"`, `access: "MYSELF"`, explicit scope `https://www.googleapis.com/auth/spreadsheets` ตาม ADR-0003) ลง `backend/dist/appsscript.json`
   - **แยกขอบเขต ESLint ฝั่ง Backend** (`backend/eslint.config.js`) ให้ไฟล์ GAS runtime (`src/**/*.ts`) ไม่อนุญาต Node.js-only globals หรือ `node:*` imports ขณะที่สคริปต์ฝั่ง Node.js (`build.mjs`, `verify-gas-bundle.mjs`) ยังใช้ Node.js globals ได้ตามปกติ
   - **ตรวจสอบ GAS Bundle แบบ Offline** (`npm run verify:gas-bundle` / `backend/verify-gas-bundle.mjs`) ยืนยันว่า `backend/dist/` มีเฉพาะ `Code.js` กับ `appsscript.json`, `appsscript.json` เป็น JSON object ที่ถูกต้อง, `Code.js` expose global `doGet`/`doPost` และมีขนาดไม่เกินงบประมาณ (`100 KiB`)
@@ -77,6 +78,8 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 ├── scripts/
 │   ├── eslint.config.mjs            # ESLint config สำหรับ Node.js tooling scripts
 │   ├── gas-deploy.mjs               # Deployment safety guard สำหรับ clasp -P Staging/Production (build/bundle, Web App access approval, ID isolation, clean Git, Prod confirm)
+│   ├── eslint-feature-boundaries.mjs # กฎ ESLint ของ Feature Modules ที่ใช้ร่วมกันทั้งสอง workspace (ADR-0010)
+│   ├── eslint-feature-boundaries.test.mjs # Offline tests ยืนยันว่ากฎทำงานใน config จริงของทั้งสอง workspace
 │   └── gas-deploy.test.mjs          # Offline tests ของ deployment safety guard และกฎ .gitignore ด้วย temp fixtures
 ├── tests/
 │   ├── fixtures/
@@ -93,7 +96,7 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 │   ├── agent-workflow.md            # คู่มือ Read-on-Demand: Proportional Workflow, 3-Tier UI Overlay, GAS Browser QA & Global Skills Bootstrap
 │   ├── adr/
 │   │   ├── 0000-template.md         # เทมเพลต ADR (บันทึกเฉพาะเมื่อครบทั้ง 3 เกณฑ์)
-│   │   └── 0001..0009-*.md          # บันทึกการตัดสินใจสถาปัตยกรรมหลักของ Template (ADR-0001 ถึง ADR-0009)
+│   │   └── 0001..0010-*.md          # บันทึกการตัดสินใจสถาปัตยกรรมหลักของ Template (ADR-0001 ถึง ADR-0010)
 │   ├── agents/
 │   │   ├── domain.md                # การอ้างอิง GLOSSARY.md และ docs/adr/ (Single-context + แนวทาง Multi-context)
 │   │   ├── issue-tracker.md         # ข้อกำหนดการใช้ GitHub Issues ผ่าน gh CLI (--repo + Target Repo check) และ .scratch/ offline fallback
@@ -111,13 +114,20 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
 │       ├── api/
 │       │   ├── gasClient.ts         # API client จุดเดียว (20s timeout, ABORTED/TIMEOUT, relative URL, NON_JSON_RESPONSE)
 │       │   └── gasClient.test.ts    # Unit tests ของ gasClient ที่ fetch seam
-│       ├── hooks/
-│       │   └── useItems.ts          # ตัวอย่าง TanStack Query hooks (ส่งต่อ AbortSignal ใน useQuery)
+│       ├── features/
+│       │   └── items/               # Feature Module ตัวอย่าง (ADR-0010)
+│       │       ├── index.ts         # ทางเข้าเดียวของฟีเจอร์ (export เฉพาะ ItemsPanel)
+│       │       ├── itemsApi.ts      # DTO, type guards และฟังก์ชันเรียก listItems / createItem
+│       │       ├── itemsApi.test.ts # Unit tests ของรูปแบบคำขอและการตรวจข้อมูลตอบกลับ
+│       │       ├── useItems.ts      # TanStack Query hooks (ส่งต่อ AbortSignal ใน useQuery)
+│       │       ├── AddItemForm.tsx  # ฟอร์มเพิ่ม Item (validation / saving / error)
+│       │       ├── ItemList.tsx     # รายการ Item (loading / empty / error / data)
+│       │       ├── ItemsPanel.tsx   # รวมฟอร์มกับรายการ
+│       │       └── ItemsPanel.test.tsx # Component tests ด้วย Testing Library
 │       ├── lib/
 │       │   ├── queryClient.ts       # QueryClient ค่าเริ่มต้น (selective query retry + mutations.retry = 0)
 │       │   └── queryClient.test.ts  # Tests นโยบาย selective retry และ zero mutation retry
-│       ├── App.tsx                  # หน้าตัวอย่าง WCAG 2.2 AA baseline (loading / empty / error / data / validation)
-│       └── App.test.tsx             # Component tests ด้วย Testing Library (list/create/validation/accessible queries)
+│       └── App.tsx                  # โครงหน้าและจุดประกอบ Feature Modules
 └── backend/
     ├── .clasp.json.example          # ตัวอย่าง clasp config (srcDir: "dist") สำหรับคัดลอกเป็น .clasp.staging.json / .clasp.prod.json
     ├── .env.example                 # ตัวอย่าง metadata สำหรับ guard ตรวจชน ID (.env.staging / .env.prod ถูก gitignore)
@@ -133,14 +143,23 @@ Base Template ตั้งใจคงเฉพาะ **Core** เท่าน�
     │   ├── Code.js                  # ไฟล์ที่ bundle พร้อม global doGet / doPost
     │   └── appsscript.json          # Manifest ที่คัดลอกมาเพื่อ push
     ├── test/
+    │   ├── webAppEvents.ts          # ตัวช่วยสร้าง event ของ doGet/doPost และอ่าน response ใน tests
     │   └── mockGasHarness.ts        # In-memory GAS service doubles ใช้ร่วมกันระหว่าง backend และ contract tests
     └── src/
-        ├── logger.ts                # Structured JSON logger (Cloud Logging, ตัด secrets/PII/Spreadsheet ID)
-        ├── logger.test.ts           # Unit tests ของ structured logger และการกรอง sensitive keys
-        ├── main.ts                  # Typed doGet (Public Read ping) / doPost action dispatch (lock-free reads, locked writes + flush)
-        ├── main.test.ts             # Offline integration tests ของ doGet/doPost ด้วย in-memory GAS doubles
-        ├── sheetsLogic.ts           # Pure logic: schema mapping, strict validation, formula neutralization
-        └── sheetsLogic.test.ts      # Offline Vitest unit tests
+        ├── main.ts                  # Typed doGet (Public Read ping) / doPost และตารางรวม action ทั้งหมด
+        ├── main.test.ts             # Offline tests ของ config, doGet, การตรวจคำขอ และ action whitelist
+        ├── features/
+        │   └── items/               # Feature Module ตัวอย่าง (ADR-0010)
+        │       ├── index.ts         # ทางเข้าเดียวของฟีเจอร์ (export เฉพาะ action handlers)
+        │       ├── itemActions.ts   # listItems (lock-free) / createItem (LockService + flush)
+        │       ├── itemActions.test.ts # Integration tests ผ่าน doPost ด้วย in-memory GAS doubles
+        │       ├── itemLogic.ts     # Pure logic: schema mapping และ strict validation
+        │       └── itemLogic.test.ts # Offline Vitest unit tests
+        └── shared/                  # โค้ดกลางที่ทุกฟีเจอร์ใช้ (ห้าม import ฟีเจอร์) พร้อม tests ข้างไฟล์
+            ├── actions.ts           # Response, การปฏิเสธคำขอ และการอ่าน SPREADSHEET_ID
+            ├── contract.ts          # Error codes, response envelope และเพดานขนาดคำขอ
+            ├── logger.ts            # Structured JSON logger (เขียนเฉพาะ key ที่อนุญาต)
+            └── sheetCells.ts        # Formula neutralization และ helpers ของ cell
 ```
 
 ---

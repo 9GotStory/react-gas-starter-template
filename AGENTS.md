@@ -8,12 +8,12 @@ Read `CODING_STANDARDS.md`, `GLOSSARY.md`, `docs/adr/`, and `docs/runbooks/deplo
 
 ## Repository Map
 
-- `frontend/` — React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + TanStack Query v5 SPA, plus dev-only offline mock middleware (`frontend/dev/mockGasMiddleware.ts`).
-- `backend/` — TypeScript GAS Web App (`src/main.ts`, pure logic in `src/sheetsLogic.ts`, bundled to `dist/` and deployed via `@google/clasp` v3).
+- `frontend/` — React 19 + Vite 8 + TypeScript + Tailwind CSS v4 + TanStack Query v5 SPA (`src/App.tsx` composes `src/features/<name>/`; shared code in `src/api/`, `src/lib/`), plus dev-only offline mock middleware (`frontend/dev/mockGasMiddleware.ts`).
+- `backend/` — TypeScript GAS Web App (`src/main.ts` entrypoints and action whitelist, `src/features/<name>/`, shared code in `src/shared/`, bundled to `dist/` and deployed via `@google/clasp` v3).
 - `tests/` — Shared plain `Item` fixtures (`tests/fixtures/items.ts`), cross-workspace API contract tests (`tests/contract/`), and offline Playwright E2E + Axe tests (`tests/e2e/`).
-- `scripts/` — Guarded Staging/Production GAS deployment script (`scripts/gas-deploy.mjs`) and its offline unit tests.
+- `scripts/` — Guarded Staging/Production GAS deployment script (`scripts/gas-deploy.mjs`), the Feature Module ESLint rule (`scripts/eslint-feature-boundaries.mjs`), and their offline tests.
 - `CLAUDE.md` — Single-line cross-platform Claude Code import adapter (`@AGENTS.md`).
-- `docs/adr/` — Architecture Decision Records (`0000-template.md`, `0001`–`0009`).
+- `docs/adr/` — Architecture Decision Records (`0000-template.md`, `0001`–`0010`).
 - `docs/agents/` — Repository Matt Pocock agent configuration (`issue-tracker.md`, `triage-labels.md`, `domain.md`).
 - `docs/agent-workflow.md` — Read-on-demand proportional execution workflow, impact-driven 3-tier UI overlay, GAS browser verification boundaries, and optional Global Skills bootstrap guide.
 - `docs/runbooks/deployment-and-operations.md` — Staging/Production setup, Security Review, releases, hotfixes, rollbacks, and Expand–Contract migrations.
@@ -29,6 +29,7 @@ For task-specific execution flows (New Project, New Feature, UI Redesign, Bug Fi
 - **Single instruction source & Claude adapter contract**: `AGENTS.md` is the canonical single source of truth for Project Rules across Claude Code, Codex CLI, and Antigravity; `CLAUDE.md` must remain strictly a single-line cross-platform import (`@AGENTS.md`). Whenever Matt Pocock setup skills (`setup-matt-pocock-skills`) or instruction updates run, they **must update only `AGENTS.md` and never edit `CLAUDE.md`**.
 - **Global-First skills & artifacts**: rely on host-level Global Skills; keep the repository free of bundled local skills, project-level hooks, or placeholder `PRODUCT.md` / `DESIGN.md` files in the `Base Template`, and keep `.impeccable/` ignored.
 - **Base Template offline boundary & secrets**: never create a GAS project, bind Google Sheets, run `clasp push`/`deploy` (`npm run gas:push*`, `npm run gas:deploy*`), or request Google credentials to verify the `Base Template`. Never read, print, or commit `.env*`, `.clasp*.json`, `.clasprc.json`, Spreadsheet IDs, or API secrets. Never run destructive Sheet operations or `npm run gas:push*` / `npm run gas:deploy*` in a `Connected Project` without explicit user confirmation.
+- **Feature Modules (ARCH-5, ADR-0010)**: put every new feature in its own `frontend/src/features/<name>/` and `backend/src/features/<name>/` with its tests, following the `items` example and the steps in `CODING_STANDARDS.md` ("Adding a Feature Module"). Use a feature only through its `index.ts`, never import one feature from another or from shared code, and never disable `architecture/feature-boundaries` to make lint pass.
 - **Generated directories & workspace boundaries**: do not manually edit `node_modules/`, `dist/`, or `build/`. Keep `frontend/` free of GAS/backend imports and `backend/` runtime code (`src/**/*.ts`, excluding tests) free of DOM, React, or Node.js globals. Keep Optional libraries (`react-router`, Zod, shadcn/ui, etc.) uninstalled until required by an approved spec.
 
 ## Verification Gate (Required)

@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { featureBoundariesConfig } from '../scripts/eslint-feature-boundaries.mjs';
 
 const nodeOnlyGlobals = Object.keys(globals.node)
   .filter((name) => !(name in globals.es2022) && name !== 'console')
@@ -18,6 +19,8 @@ const browserOnlyGlobals = Object.keys(globals.browser)
 
 export default tseslint.config(
   { ignores: ['dist/**', '.impeccable/**', '**/.impeccable/**'] },
+  // Explicit because one process (an editor, the tooling tests) may load both workspaces' configs
+  { languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } } },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['src/**/*.ts'],
@@ -53,4 +56,5 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  featureBoundariesConfig,
 );

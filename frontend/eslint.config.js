@@ -3,9 +3,12 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { featureBoundariesConfig } from '../scripts/eslint-feature-boundaries.mjs';
 
 export default tseslint.config(
   { ignores: ['dist/**', 'dist-e2e/**', '.impeccable/**', '**/.impeccable/**'] },
+  // Explicit because one process (an editor, the tooling tests) may load both workspaces' configs
+  { languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } } },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['src/**/*.{ts,tsx}'],
@@ -30,4 +33,5 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  featureBoundariesConfig,
 );
