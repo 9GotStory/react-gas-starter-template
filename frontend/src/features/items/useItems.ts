@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createItem, fetchItems, type CreateItemInput } from '../api/gasClient';
+import { createItem, fetchItems, type CreateItemInput } from './itemsApi';
 
 export const ITEMS_QUERY_KEY = ['items'] as const;
 

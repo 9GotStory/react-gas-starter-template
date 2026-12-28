@@ -210,7 +210,7 @@ Before every Production schema migration, backfill, or risky release:
 
 ## 10. Cloud Logging & Production Diagnostics
 
-`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/logger.ts` emits one JSON line per event through `console.log` / `console.warn` / `console.error`, writing only the context fields allowlisted in that file, so secrets, tokens, PII, request payloads, and raw `SPREADSHEET_ID` values never reach the logs.
+`backend/appsscript.json` sets `"exceptionLogging": "STACKDRIVER"` and `backend/src/shared/logger.ts` emits one JSON line per event through `console.log` / `console.warn` / `console.error`, writing only the context fields allowlisted in that file, so secrets, tokens, PII, request payloads, and raw `SPREADSHEET_ID` values never reach the logs.
 
 Each line carries `severity` (`INFO` / `WARN` / `ERROR`), `timestamp`, `event`, and context such as `handler` (`doGet` / `doPost`), `action`, `phase`, `errorCode`, `errorName`, and `rowCount`:
 

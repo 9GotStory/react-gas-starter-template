@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Feature Module rules (ADR-0010, `[ARCH-5]`):** each feature keeps its code and tests in `src/features/<name>/` of each workspace. A new ESLint rule, `architecture/feature-boundaries`, rejects imports between features, from shared code into a feature, and past a feature's `index.ts`. `CODING_STANDARDS.md` lists the steps for adding a feature.
+
+### Changed
+
+- **`Item` sample moved into `features/items/`:** `App.tsx`, `gasClient.ts`, and `main.ts` keep only what every feature shares, and `gasClient` gains `postGasAction` for feature API functions. `backend/src/sheetsLogic.ts` and `backend/src/logger.ts` are now in `backend/src/features/items/` and `backend/src/shared/`. The UI, API, and Sheet schema are unchanged, and an existing `Connected Project` does not need to migrate.
+
 ## [3.0.0] - 2026-12-26
 
 Major release because an existing `Connected Project` must act before its next deploy. The requests and responses between the frontend and the GAS backend are unchanged, so the two can be updated separately.

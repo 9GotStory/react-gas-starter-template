@@ -1,38 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { SchemaError } from '../../shared/contract';
 import {
-  MAX_BATCH_WRITE_ROWS,
   MAX_ITEM_CODE_LENGTH,
   MAX_ITEM_NAME_LENGTH,
-  MAX_REQUEST_BODY_LENGTH,
-  SchemaError,
   buildColumnMap,
-  errorEnvelope,
   mapRowsToItems,
-  okEnvelope,
-  sanitizeSheetCell,
-  validateBatchWriteRows,
   validateCreateItemPayload,
-  validateRequestBodySize,
-} from './sheetsLogic';
-
-describe('sanitizeSheetCell', () => {
-  it('neutralizes formula injection prefixes including tab and carriage return', () => {
-    expect(sanitizeSheetCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
-    expect(sanitizeSheetCell('+123')).toBe("'+123");
-    expect(sanitizeSheetCell('-123')).toBe("'-123");
-    expect(sanitizeSheetCell('@cmd')).toBe("'@cmd");
-    expect(sanitizeSheetCell('\t=SUM(A1:A2)')).toBe("'\t=SUM(A1:A2)");
-    expect(sanitizeSheetCell('\t123')).toBe("'\t123");
-    expect(sanitizeSheetCell('\r+123')).toBe("'\r+123");
-    expect(sanitizeSheetCell('\r123')).toBe("'\r123");
-    expect(sanitizeSheetCell('  =SUM(A1:A2)  ')).toBe("'=SUM(A1:A2)");
-  });
-
-  it('preserves leading zeros and normal strings', () => {
-    expect(sanitizeSheetCell(' 00123 ')).toBe('00123');
-    expect(sanitizeSheetCell('Widget A')).toBe('Widget A');
-  });
-});
+} from './itemLogic';
 
 describe('buildColumnMap and mapRowsToItems', () => {
   it('maps columns regardless of header order', () => {
@@ -90,7 +64,7 @@ describe('buildColumnMap and mapRowsToItems', () => {
   });
 });
 
-describe('validateCreateItemPayload & bounded limits', () => {
+describe('validateCreateItemPayload', () => {
   it('validates, trims, and sanitizes valid payloads', () => {
     const res = validateCreateItemPayload({ code: ' 0099 ', name: '=HYPERLINK()' });
     expect(res).toEqual({
@@ -162,36 +136,5 @@ describe('validateCreateItemPayload & bounded limits', () => {
         name: 'A'.repeat(MAX_ITEM_NAME_LENGTH),
       }).ok,
     ).toBe(true);
-  });
-
-  it('enforces bounded request body and batch write limits', () => {
-    expect(validateRequestBodySize('{"action":"createItem"}')).toEqual({
-      ok: true,
-      value: '{"action":"createItem"}',
-    });
-    expect(validateRequestBodySize('x'.repeat(MAX_REQUEST_BODY_LENGTH + 1))).toEqual({
-      ok: false,
-      error: `Request payload must not exceed ${MAX_REQUEST_BODY_LENGTH} characters`,
-    });
-
-    expect(validateBatchWriteRows([['id-1', '001', 'A', '2026-11-20T00:00:00.000Z']])).toEqual({
-      ok: true,
-    });
-    expect(validateBatchWriteRows([])).toEqual({
-      ok: false,
-      error: 'Batch write must contain at least one row',
-    });
-    expect(validateBatchWriteRows(new Array(MAX_BATCH_WRITE_ROWS + 1).fill([]))).toEqual({
-      ok: false,
-      error: `Batch write must not exceed ${MAX_BATCH_WRITE_ROWS} rows`,
-    });
-  });
-
-  it('builds standard JSON envelopes with canonical error codes', () => {
-    expect(okEnvelope({ count: 1 })).toEqual({ ok: true, data: { count: 1 } });
-    expect(errorEnvelope('VALIDATION_ERROR', 'Nope')).toEqual({
-      ok: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Nope' },
-    });
   });
 });
